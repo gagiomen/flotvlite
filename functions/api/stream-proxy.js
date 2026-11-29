@@ -1,4 +1,4 @@
-import { isSafeExternalMediaUrl, startTrialIfPending, verifyActiveSessionWithDb } from "./_shared.js";
+import { isSafeExternalMediaUrl, verifySessionToken } from "./_shared.js";
 
 function proxyHeaders(extra = {}) {
   return {
@@ -18,15 +18,16 @@ export async function onRequest(context) {
     return new Response(null, { status: 204, headers: proxyHeaders() });
   }
 
+  // Fast zero-latency HMAC check (0 D1 queries so HLS segments & continuous MPEG-TS streams never stall)
   const sessionToken = (url.searchParams.get("st") || "").trim();
-  const auth = await verifyActiveSessionWithDb(env, sessionToken);
-  if (!auth || !auth.account) {
+  const secret = env.SESSION_SECRET || env.ADMIN_SECRET || "";
+  const verified = await verifySessionToken(secret, sessionToken);
+  if (!verified) {
     return new Response("Forbidden: active account session required", {
       status: 403,
       headers: proxyHeaders({ "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }),
     });
   }
-  await startTrialIfPending(env.DB, auth.account);
 
   const targetUrl = url.searchParams.get("url") || "";
   const referer = url.searchParams.get("ref") || "";

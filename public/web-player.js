@@ -1134,6 +1134,14 @@ function isCanaleTvBlockedOnCf(rawUrl) {
 }
 
 function destroyActivePlayers() {
+  if (state.mpegtsWatchdog) {
+    clearTimeout(state.mpegtsWatchdog);
+    state.mpegtsWatchdog = null;
+  }
+  if (dom.video) {
+    dom.video.onplaying = null;
+    dom.video.onwaiting = null;
+  }
   if (state.hls) {
     try { state.hls.destroy(); } catch (_) {}
     state.hls = null;
@@ -1220,8 +1228,8 @@ function resolveStreamUrl(channel, streamObj, forceProxy = false) {
   return rawUrl;
 }
 
-// Play Channel
-async function playChannel(channel) {
+// Play Channel (non-blocking 48h playback verification for 0ms stream startup)
+function playChannel(channel) {
   state.currentChannel = channel;
   localStorage.setItem('flolite_last_channel_id', channel.id);
 
@@ -1233,8 +1241,7 @@ async function playChannel(channel) {
     localStorage.setItem('flolite_last_tv_channel_id', channel.id);
   }
 
-  const canPlay = await notifyPlaybackStarted();
-  if (!canPlay) return;
+  notifyPlaybackStarted();
 
   // Reset YouTube iframe if active
   if (dom.youtubePlayer) {
@@ -1371,11 +1378,46 @@ async function playChannel(channel) {
       isLive: true,
       url: streamUrl
     }, {
-      enableWorker: false,
-      liveBufferLatencyChasing: false,
-      stashInitialSize: 256
+      enableWorker: typeof Worker !== 'undefined',
+      enableStashBuffer: true,
+      stashInitialSize: 512,
+      liveBufferLatencyChasing: true,
+      liveBufferLatencyMaxLatency: 4.5,
+      liveBufferLatencyMinRemain: 1.2,
+      autoCleanupSourceBuffer: true,
+      autoCleanupMaxBackwardDuration: 20,
+      autoCleanupMinBackwardDuration: 10
     });
     state.mpegts = mpegtsPlayer;
+    let mpegtsStarted = false;
+    const armMpegtsWatchdog = (ms) => {
+      if (state.mpegtsWatchdog) clearTimeout(state.mpegtsWatchdog);
+      state.mpegtsWatchdog = setTimeout(() => {
+        if (state.mpegts === mpegtsPlayer && state.currentChannel === channel) {
+          console.warn('[mpegts.js Watchdog] Flux blocat/lent — comutare automată pe mirror rapid');
+          destroyActivePlayers();
+          advanceFallbackStream();
+        }
+      }, ms);
+    };
+    armMpegtsWatchdog(6500);
+
+    dom.video.onplaying = () => {
+      if (state.mpegts === mpegtsPlayer) {
+        mpegtsStarted = true;
+        if (state.mpegtsWatchdog) {
+          clearTimeout(state.mpegtsWatchdog);
+          state.mpegtsWatchdog = null;
+        }
+        dom.spinner.classList.add('hidden');
+      }
+    };
+    dom.video.onwaiting = () => {
+      if (state.mpegts === mpegtsPlayer && mpegtsStarted) {
+        armMpegtsWatchdog(7500);
+      }
+    };
+
     mpegtsPlayer.attachMediaElement(dom.video);
     mpegtsPlayer.on(mpegts.Events.ERROR, (errType, errDetail) => {
       console.warn('[mpegts.js Error]', errType, errDetail);
@@ -1393,6 +1435,7 @@ async function playChannel(channel) {
     mpegtsPlayer.play().catch(() => {});
   } else if (isHls && window.Hls && Hls.isSupported()) {
     const isRelay = streamUrl.includes('/api/stream-proxy');
+    const isRundle = streamUrl.includes('rundle.tv');
     class AntenaFixLoader extends Hls.DefaultConfig.loader {
       load(context, config, callbacks) {
         const origOnSuccess = callbacks.onSuccess;
@@ -1418,14 +1461,14 @@ async function playChannel(channel) {
       liveMaxLatencyDurationCount: 6,
       liveDurationInfinity: true,
       lowLatencyMode: false,
-      manifestLoadingTimeOut: isRelay ? 24000 : 12000,
-      manifestLoadingMaxRetry: isRelay ? 2 : 3,
+      manifestLoadingTimeOut: isRundle ? 7000 : (isRelay ? 20000 : 12000),
+      manifestLoadingMaxRetry: isRundle ? 1 : (isRelay ? 2 : 3),
       manifestLoadingRetryDelay: 800,
-      levelLoadingTimeOut: isRelay ? 24000 : 12000,
-      levelLoadingMaxRetry: isRelay ? 2 : 3,
+      levelLoadingTimeOut: isRundle ? 7000 : (isRelay ? 20000 : 12000),
+      levelLoadingMaxRetry: isRundle ? 1 : (isRelay ? 2 : 3),
       levelLoadingRetryDelay: 800,
-      fragLoadingTimeOut: isRelay ? 28000 : 16000,
-      fragLoadingMaxRetry: isRelay ? 3 : 4,
+      fragLoadingTimeOut: isRundle ? 8000 : (isRelay ? 24000 : 16000),
+      fragLoadingMaxRetry: isRundle ? 1 : (isRelay ? 3 : 4),
       fragLoadingRetryDelay: 800,
       nudgeOffset: 0.2,
       nudgeMaxRetry: 10,
