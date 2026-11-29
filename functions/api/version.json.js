@@ -8,8 +8,8 @@ export async function onRequestGet(context) {
   const origin = new URL(context.request.url).origin;
   return jsonResponse({
     tv: {
-      versionCode: 503,
-      versionName: "5.0.3-TV",
+      versionCode: 504,
+      versionName: "5.0.4-TV",
       apkUrl: `${origin}/FloLite-TV-v5.0.apk`,
       changelog: "Conturi unificate & Cloud Sync, cod TV 6 caractere, trial 48h la prima redare, raportare canal din OSD, actualizare automată.",
     },

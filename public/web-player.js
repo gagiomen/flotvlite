@@ -1125,12 +1125,23 @@ function filterAndRenderChannels() {
 // Direct CORS-capable official CDNs (when no custom Referer is required)
 function isCorsDirectCdn(rawUrl) {
   if (!rawUrl || !rawUrl.startsWith('https://')) return false;
-  return /\/\/([^/]+\.)?((?:live77cdn2|live3vox)\.antenaplay\.ro|lg\.mncdn\.com|kanald\.ro|rcs-rds\.ro|tv\.broadcasting\.ro|trm\.md|a7tvlive\.ro|senstv\.ro|livemetropolatv\.ro|tvboom\.ro|streamlock\.net|enhanced\.live|lotus\.stingray\.com|dash4\.antik\.sk|akamaized\.net|cloudfront\.net|wurl\.com|cinerama\.uz|privesc\.eu|realitatea\.net|romaniatv\.net|streamnet\.ro|streamnet\.pro|jstre\.am|dai\.google\.com|streamw\.m\.ro|streams\.radiozum\.md|moldovatv\.ro|3qsdn\.com|tvimpact\.live)\b/i.test(rawUrl);
+  return /\/\/([^/]+\.)?(antenaplay\.ro|broadcasting\.ro|cmero-ott-live\.ssl\.cdn\.cra\.cz|lg\.mncdn\.com|kanald\.ro|rcs-rds\.ro|digi24\.ro|trm\.md|a7tvlive\.ro|senstv\.ro|livemetropolatv\.ro|tvboom\.ro|streamlock\.net|enhanced\.live|lotus\.stingray\.com|dash4\.antik\.sk|akamaized\.net|cloudfront\.net|wurl\.com|cinerama\.uz|privesc\.eu|realitatea\.net|romaniatv\.net|streamnet\.ro|streamnet\.pro|jstre\.am|dai\.google\.com|streamw\.m\.ro|streams\.radiozum\.md|moldovatv\.ro|3qsdn\.com|tvimpact\.live|telekom\.ro)\b/i.test(rawUrl);
 }
 
 function isCanaleTvBlockedOnCf(rawUrl) {
   if (!rawUrl) return false;
   return /\.(shop|cfd|pw|space)\//i.test(rawUrl);
+}
+
+function getWebStreamTier(s) {
+  const u = (s && s.url) || '';
+  if (!u) return 9;
+  const hdrs = (s && s.headers && Object.keys(s.headers).length > 0) ? s.headers : {};
+  const hasRef = Boolean(hdrs.Referer || hdrs['http-referrer']);
+  if (!hasRef && isCorsDirectCdn(u)) return 1; // Instant 0ms browser CORS
+  if (/dokagents\.site/i.test(u)) return 4;
+  if (isCanaleTvBlockedOnCf(u)) return 3;
+  return 2; // Fast /api/stream-proxy (e.g. CME HbbTV, 91.235.x.x, etc.)
 }
 
 function destroyActivePlayers() {
@@ -1177,11 +1188,9 @@ function getEffectiveStreams(channel) {
     const playable = list.filter(s => isBrowserHlsUrl(s.url) || (hasMpegTs && isMpegTsHbbtvUrl(s.url)));
     hlsOrdered = playable.length > 0 ? playable : list;
   }
-  // Prefer rundle-compatible / CORS-open / sslip-capable streams, omitting dokagents on remote HTTPS when working HLS exists
   const isRemoteHttps = window.location.protocol === 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
   if (isRemoteHttps && hlsOrdered.length > 1) {
-    const nonDok = hlsOrdered.filter(s => !(s.url && s.url.includes('dokagents.site')));
-    if (nonDok.length > 0) return nonDok;
+    return [...hlsOrdered].sort((a, b) => getWebStreamTier(a) - getWebStreamTier(b));
   }
   return hlsOrdered;
 }
@@ -1364,6 +1373,10 @@ function playChannel(channel) {
       channel._triedStreamsCount = 0;
       channel._manualStreamPick = false;
       dom.spinner.classList.add('hidden');
+      if (dom.osdEpgTitle && dom.osdEpgNow) {
+        dom.osdEpgTitle.textContent = '⚠ Sursa nu răspunde pe Web — încearcă alt canal sau app TV/Mobile';
+        dom.osdEpgNow.classList.remove('hidden');
+      }
     }
   };
 
@@ -1461,14 +1474,14 @@ function playChannel(channel) {
       liveMaxLatencyDurationCount: 6,
       liveDurationInfinity: true,
       lowLatencyMode: false,
-      manifestLoadingTimeOut: isRundle ? 7000 : (isRelay ? 20000 : 12000),
-      manifestLoadingMaxRetry: isRundle ? 1 : (isRelay ? 2 : 3),
-      manifestLoadingRetryDelay: 800,
-      levelLoadingTimeOut: isRundle ? 7000 : (isRelay ? 20000 : 12000),
-      levelLoadingMaxRetry: isRundle ? 1 : (isRelay ? 2 : 3),
-      levelLoadingRetryDelay: 800,
-      fragLoadingTimeOut: isRundle ? 8000 : (isRelay ? 24000 : 16000),
-      fragLoadingMaxRetry: isRundle ? 1 : (isRelay ? 3 : 4),
+      manifestLoadingTimeOut: isRundle ? 4500 : (isRelay ? 18000 : 10000),
+      manifestLoadingMaxRetry: isRundle ? 0 : (isRelay ? 2 : 3),
+      manifestLoadingRetryDelay: 600,
+      levelLoadingTimeOut: isRundle ? 4500 : (isRelay ? 18000 : 10000),
+      levelLoadingMaxRetry: isRundle ? 0 : (isRelay ? 2 : 3),
+      levelLoadingRetryDelay: 600,
+      fragLoadingTimeOut: isRundle ? 5000 : (isRelay ? 22000 : 14000),
+      fragLoadingMaxRetry: isRundle ? 0 : (isRelay ? 2 : 3),
       fragLoadingRetryDelay: 800,
       nudgeOffset: 0.2,
       nudgeMaxRetry: 10,
