@@ -1,8 +1,16 @@
-import { DEFAULT_PRICE_EUR, PLAN_PRICE_RON, handleOptions, jsonResponse, randomId } from "../_shared.js";
+import {
+  findAccountByAnyCode,
+  handleOptions,
+  jsonResponse,
+  randomId,
+  resolvePlanPricing,
+  sendTelegramNotification,
+} from "../_shared.js";
 
 const PROVIDERS = {
-  revolut: { prefix: "rev", label: "Revolut", currency: "RON", charged: "6 RON" },
-  paypal_me: { prefix: "ppm", label: "PayPal.me", currency: "EUR", charged: null },
+  revolut: { prefix: "rev", label: "Revolut" },
+  paypal_me: { prefix: "ppm", label: "PayPal.me" },
+  transfer: { prefix: "trf", label: "Revolut / PayPal" },
 };
 
 export async function onRequestOptions() {
@@ -15,45 +23,76 @@ export async function onRequestPost(context) {
 
   try {
     const body = await request.json();
-    const pairingCode = String(body.pairing_code || "").trim().toUpperCase();
+    const rawCode = String(body.account_code || body.pairing_code || "").trim();
     const senderName = String(body.sender_name || "").trim().slice(0, 60);
-    const openedApp = Boolean(body.opened_app);
-    const provider = PROVIDERS[body.provider] ? body.provider : "revolut";
+    const planKey = String(body.plan || "family").trim().toLowerCase();
+    const promoCode = String(body.promo_code || "").trim().toUpperCase();
+    const provider = PROVIDERS[body.provider] ? body.provider : "transfer";
     const cfg = PROVIDERS[provider];
-    if (!pairingCode) return jsonResponse({ error: "pairing_code lipsă" }, 400);
-    if (!openedApp) {
-      return jsonResponse({ error: `Apasă întâi pe butonul de plată ${cfg.label} și finalizează transferul.` }, 400);
-    }
-    if (senderName.length < 3) {
-      return jsonResponse({ error: `Introdu numele titularului ${cfg.label} din care ai trimis plata (min. 3 caractere).` }, 400);
-    }
 
-    const lic = await env.DB.prepare("SELECT id, pairing_code FROM licenses WHERE pairing_code = ?").bind(pairingCode).first();
-    if (!lic) return jsonResponse({ error: "Cod TV negăsit" }, 404);
+    if (!rawCode) return jsonResponse({ error: "ID-ul contului lipsește" }, 400);
 
+    const acc = await findAccountByAnyCode(env.DB, rawCode);
+    if (!acc) return jsonResponse({ error: "Cont negăsit" }, 404);
+
+    const pricing = resolvePlanPricing(planKey, promoCode);
     const now = Date.now();
-    // Avoid duplicate pending spam from same device & provider in last 5 mins
+
+    // Avoid duplicate pending spam within 2 mins for exact same account & plan
     const recent = await env.DB
-      .prepare("SELECT id FROM payments WHERE license_id = ? AND provider = ? AND status = 'pending' AND created_at > ?")
-      .bind(lic.id, provider, now - 5 * 60 * 1000)
+      .prepare("SELECT id FROM payments WHERE account_id = ? AND plan = ? AND pending_verification = 1 AND status = 'pending' AND created_at > ?")
+      .bind(acc.id, pricing.key, now - 2 * 60 * 1000)
       .first();
 
     if (recent) {
-      return jsonResponse({ ok: true, payment_id: recent.id, already_reported: true });
+      return jsonResponse({ ok: true, payment_id: recent.id, already_reported: true, account_code: acc.account_code });
     }
 
     const payId = randomId(cfg.prefix);
-    const amountEur = `${env.PAYPAL_PRICE_EUR || DEFAULT_PRICE_EUR} ${env.PAYPAL_CURRENCY || "EUR"}`;
-    const charged = cfg.charged || amountEur;
-    const note = `Declarat ${cfg.label} ${pairingCode} • Titular: ${senderName}`;
+    const charged = `${pricing.priceEur} EUR / ${pricing.priceRon} RON`;
+    const senderInfo = senderName ? ` • Plătitor: ${senderName}` : "";
+    const promoInfo = pricing.promoValid ? ` • Promo: ${pricing.promoCode}` : "";
+    const note = `${cfg.label} • ${pricing.name} (${pricing.maxDevices} dev)${promoInfo}${senderInfo}`;
+
     await env.DB
       .prepare(
-        "INSERT INTO payments (id, license_id, provider, external_tx_id, amount_ron, currency, amount_charged, status, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)"
+        "INSERT INTO payments (id, account_id, license_id, provider, external_tx_id, plan, promo_code, amount_ron, currency, amount_charged, status, pending_verification, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'EUR', ?, 'pending', 1, ?, ?)"
       )
-      .bind(payId, lic.id, provider, `${cfg.prefix.toUpperCase()}:${payId}`, PLAN_PRICE_RON, cfg.currency, charged, note, now)
+      .bind(
+        payId,
+        acc.id,
+        acc.id,
+        provider,
+        `${cfg.prefix.toUpperCase()}:${payId}`,
+        pricing.key,
+        pricing.promoValid ? pricing.promoCode : null,
+        pricing.priceRon,
+        charged,
+        note,
+        now
+      )
       .run();
 
-    return jsonResponse({ ok: true, payment_id: payId, provider, status: "pending" });
+    const origin = new URL(request.url).origin;
+    const tgRes = await sendTelegramNotification(
+      env,
+      `💳 <b>Notificare plată nouă Flo Lite TV 5.0</b>\n` +
+        `🆔 Cont: <code>#${acc.account_code}</code>${acc.identifier ? ` (${acc.identifier})` : ""}\n` +
+        `📦 Pachet: <b>${pricing.name}</b> (${pricing.maxDevices} dispozitiv${pricing.maxDevices > 1 ? "e" : ""})\n` +
+        `💶 Sumă: <b>${pricing.priceEur} € (${pricing.priceRon} RON)</b>${pricing.promoValid ? ` [Promo: ${pricing.promoCode}]` : ""}\n` +
+        `🏦 Metodă: ${cfg.label}${senderName ? `\n👤 Nume/Detalii: ${senderName}` : ""}\n` +
+        `🔗 <a href="${origin}/admin">Deschide Admin pentru activare 1-click</a>`
+    );
+
+    return jsonResponse({
+      ok: true,
+      payment_id: payId,
+      account_code: acc.account_code,
+      plan: pricing.key,
+      status: "pending",
+      pending_verification: true,
+      telegram_sent: Boolean(tgRes.sent),
+    });
   } catch (err) {
     return jsonResponse({ error: err.message || "Error" }, 400);
   }

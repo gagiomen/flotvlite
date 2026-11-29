@@ -1,12 +1,12 @@
 import {
   PLAN_DAYS,
-  PLAN_PRICE_RON,
-  computeDaysLeft,
-  creditLicenseFromPayment,
+  computeAccountStatus,
+  creditAccountFromPayment,
   getPayPalAccessToken,
   getPayPalBaseUrl,
   handleOptions,
   jsonResponse,
+  resolvePlanPricing,
 } from "../_shared.js";
 
 export async function onRequestOptions() {
@@ -36,39 +36,45 @@ export async function onRequestPost(context) {
     if (!capRes.ok) {
       return jsonResponse({ error: capData.message || "Capture failed", details: capData }, 502);
     }
-
     if (capData.status !== "COMPLETED") {
       return jsonResponse({ error: `PayPal status: ${capData.status}` }, 400);
     }
 
     const unit = (capData.purchase_units && capData.purchase_units[0]) || {};
     const capture = unit.payments && unit.payments.captures && unit.payments.captures[0];
-    const licenseId = unit.custom_id || (capture && capture.custom_id);
-    if (!licenseId) {
-      return jsonResponse({ error: "custom_id (license_id) missing in PayPal response" }, 400);
+    const customRaw = unit.custom_id || (capture && capture.custom_id) || "";
+    const [accountId, planKey = "family", promoCode = ""] = customRaw.split("|");
+    if (!accountId) {
+      return jsonResponse({ error: "custom_id missing in PayPal response" }, 400);
     }
 
+    const pricing = resolvePlanPricing(planKey, promoCode);
     const txId = (capture && capture.id) || capData.id;
-    const amt = capture && capture.amount ? `${capture.amount.value} ${capture.amount.currency_code}` : "";
+    const amt = capture && capture.amount ? `${capture.amount.value} ${capture.amount.currency_code}` : `${pricing.priceEur} EUR`;
     const cur = (capture && capture.amount && capture.amount.currency_code) || "EUR";
 
-    const res = await creditLicenseFromPayment(env.DB, {
-      licenseId,
+    const res = await creditAccountFromPayment(env.DB, {
+      accountId,
       provider: "paypal",
       externalTxId: `PP:${txId}`,
-      amountRon: PLAN_PRICE_RON,
+      planKey: pricing.key,
+      promoCode: pricing.promoCode,
+      amountRon: pricing.priceRon,
       currency: cur,
       amountCharged: amt,
       days: PLAN_DAYS,
-      note: `PayPal Capture ${txId}`,
+      note: `PayPal Capture ${txId} (${pricing.name})`,
     });
 
     const now = Date.now();
+    const st = computeAccountStatus(res.account, now);
     return jsonResponse({
       ok: true,
       already_credited: res.alreadyCredited,
-      expires_at: Number(res.license.expires_at),
-      days_left: computeDaysLeft(res.license.expires_at, now),
+      account_code: res.account.account_code,
+      plan: res.account.plan,
+      expires_at: Number(res.account.expires_at),
+      days_left: st.daysLeft,
     });
   } catch (err) {
     return jsonResponse({ error: err.message || "Capture error" }, 500);

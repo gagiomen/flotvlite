@@ -6,11 +6,13 @@
   <title>Flo Lite TV 5.0 • Activare & Plată</title>
   <style>
     :root {
-      --bg: #0b111e;
-      --card: #131d31;
-      --border: #243554;
+      --bg: #080d18;
+      --card: #10192b;
+      --card2: #16233b;
+      --border: #233554;
       --cyan: #00e5ff;
       --green: #22c55e;
+      --amber: #f59e0b;
       --red: #ef4444;
       --text: #f8fafc;
       --muted: #94a3b8;
@@ -19,14 +21,14 @@
     body {
       margin: 0;
       min-height: 100dvh;
-      background: radial-gradient(circle at top, #13213c 0%, var(--bg) 65%);
+      background: radial-gradient(circle at top, #132342 0%, var(--bg) 68%);
       color: var(--text);
       display: flex;
       justify-content: center;
-      padding: 20px 14px 40px;
+      padding: 20px 14px 48px;
     }
-    .wrap { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 16px; }
-    .brand { text-align: center; padding-top: 6px; }
+    .wrap { width: 100%; max-width: 500px; display: flex; flex-direction: column; gap: 15px; }
+    .brand { text-align: center; padding-top: 4px; }
     .brand h1 { margin: 0; font-size: 24px; letter-spacing: 0.3px; }
     .brand span { color: var(--cyan); }
     .brand p { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
@@ -37,30 +39,73 @@
       padding: 18px;
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
     }
-    .code-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .tv-code { font-size: 26px; font-weight: 800; color: var(--cyan); letter-spacing: 1.5px; }
+    .code-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .tv-code { font-size: 25px; font-weight: 800; color: var(--cyan); letter-spacing: 1px; }
     .pill {
-      font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; padding: 5px 11px; border-radius: 999px;
       background: rgba(0, 229, 255, 0.14); color: var(--cyan); border: 1px solid rgba(0, 229, 255, 0.35);
     }
     .pill.expired { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
     .pill.active { background: rgba(34, 197, 94, 0.16); color: #86efac; border-color: rgba(34, 197, 94, 0.45); }
+    .pill.pending { background: rgba(245, 158, 11, 0.16); color: #fde68a; border-color: rgba(245, 158, 11, 0.45); }
     .meta { margin-top: 10px; font-size: 13px; color: var(--muted); line-height: 1.5; }
-    .price-box {
-      display: flex; align-items: baseline; justify-content: space-between;
-      background: rgba(0, 229, 255, 0.07);
-      border: 1px solid rgba(0, 229, 255, 0.25);
+    .plans-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .plan-card {
+      position: relative;
+      background: var(--card2);
+      border: 2px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 12px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
+    }
+    .plan-card:hover { transform: translateY(-1px); }
+    .plan-card.selected {
+      border-color: var(--cyan);
+      background: rgba(0, 229, 255, 0.08);
+      box-shadow: 0 0 0 1px rgba(0, 229, 255, 0.25);
+    }
+    .popular-badge {
+      position: absolute;
+      top: -10px;
+      right: 10px;
+      background: linear-gradient(90deg, #00e5ff, #38bdf8);
+      color: #041322;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .plan-title { font-size: 15px; font-weight: 800; color: #fff; }
+    .plan-price { font-size: 20px; font-weight: 800; color: var(--cyan); margin-top: 4px; }
+    .plan-sub { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+    .promo-banner {
+      background: rgba(34, 197, 94, 0.12);
+      border: 1px solid rgba(34, 197, 94, 0.45);
       border-radius: 12px;
-      padding: 14px 16px;
+      padding: 10px 12px;
+      font-size: 13px;
+      color: #bbf7d0;
+      margin-bottom: 12px;
+    }
+    .id-highlight {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(0, 229, 255, 0.08);
+      border: 1px dashed rgba(0, 229, 255, 0.45);
+      border-radius: 12px;
+      padding: 12px 14px;
       margin-bottom: 14px;
     }
-    .price-main { font-size: 24px; font-weight: 800; color: #fff; }
-    .price-sub { font-size: 12px; color: var(--cyan); font-weight: 600; }
     .btn {
       width: 100%;
       border: none;
       border-radius: 12px;
-      padding: 14px 16px;
+      padding: 13px 16px;
       font-size: 15px;
       font-weight: 700;
       cursor: pointer;
@@ -73,35 +118,48 @@
     }
     .btn:active { transform: scale(0.98); }
     .btn-paypal { background: #0070ba; color: #fff; }
-    .btn-revolut { background: #191c1f; color: #fff; border: 1px solid #3f4652; margin-top: 10px; }
+    .btn-revolut { background: #191c1f; color: #fff; border: 1px solid #4b5563; }
     .btn-cyan { background: var(--cyan); color: #05111f; }
+    .btn-green { background: var(--green); color: #04160a; }
     .btn-secondary { background: rgba(255, 255, 255, 0.08); color: #fff; border: 1px solid var(--border); }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .input-row { display: flex; gap: 8px; margin-top: 10px; }
+    .input-row { display: flex; gap: 8px; margin-top: 8px; }
     input {
       flex: 1;
       background: var(--bg);
       border: 1px solid var(--border);
       color: #fff;
-      padding: 12px 14px;
+      padding: 11px 13px;
       border-radius: 10px;
-      font-size: 15px;
-      text-transform: uppercase;
-      letter-spacing: 0.8px;
+      font-size: 14px;
+      min-width: 0;
     }
+    input.upper { text-transform: uppercase; letter-spacing: 0.7px; }
     input:focus { outline: none; border-color: var(--cyan); }
     .section-title { margin: 0 0 8px; font-size: 15px; font-weight: 700; }
     .note { font-size: 12px; color: var(--muted); line-height: 1.45; margin-top: 8px; }
-    .banner {
-      padding: 12px 14px; border-radius: 12px; font-size: 13px; line-height: 1.45; display: none;
-    }
+    .banner { padding: 12px 14px; border-radius: 12px; font-size: 13px; line-height: 1.45; display: none; }
     .banner.ok { display: block; background: rgba(34, 197, 94, 0.16); border: 1px solid rgba(34, 197, 94, 0.45); color: #bbf7d0; }
     .banner.err { display: block; background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.45); color: #fecaca; }
     .banner.info { display: block; background: rgba(0, 229, 255, 0.13); border: 1px solid rgba(0, 229, 255, 0.4); color: #cffafe; }
     .hidden { display: none !important; }
-    .copy-ref {
-      display: inline-block; background: rgba(0, 229, 255, 0.14); color: var(--cyan);
-      padding: 2px 8px; border-radius: 6px; font-weight: 700; cursor: pointer;
+    .qr-box {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-top: 12px;
+    }
+    .qr-box canvas {
+      background: #fff;
+      border-radius: 8px;
+      padding: 4px;
+      width: 108px;
+      height: 108px;
+      flex-shrink: 0;
     }
   </style>
 </head>
@@ -109,98 +167,122 @@
   <div class="wrap">
     <div class="brand">
       <h1>Flo Lite <span>TV 5.0</span></h1>
-      <p>Activare Licență Media Player • Simplu și Instant</p>
+      <p>Cont Unificat • Cloud Sync • Checkout Fără Blocaje</p>
     </div>
 
     <div id="status-banner" class="banner"></div>
 
-    <!-- Code finder (when opened without ?code=) -->
+    <!-- Finder card -->
     <div id="finder-card" class="card hidden">
-      <h3 class="section-title">Introdu codul de pe ecranul TV</h3>
+      <h3 class="section-title">Caută contul tău</h3>
+      <div class="note" style="margin-top:0;">Introdu ID-ul contului (ex: <b>#FLO1024</b>), emailul/username-ul sau vechiul cod TV (ex: <b>FL-4829</b>).</div>
       <div class="input-row">
-        <input id="manual-tv-code" type="text" placeholder="Ex: FL-4829" maxlength="12">
+        <input id="manual-tv-code" type="text" placeholder="Ex: FLO1024 sau email@..." maxlength="80">
         <button id="btn-find-tv" class="btn btn-cyan" style="width:auto;padding:0 18px;">Caută</button>
       </div>
     </div>
 
-    <!-- Main device status card -->
+    <!-- Account summary card -->
     <div id="device-card" class="card hidden">
       <div class="code-row">
         <div>
-          <div style="font-size:11px;color:var(--muted);text-transform:uppercase;">Cod Televizor</div>
-          <div id="tv-code-display" class="tv-code">--</div>
+          <div style="font-size:11px;color:var(--muted);text-transform:uppercase;">ID Cont Unificat</div>
+          <div id="tv-code-display" class="tv-code">#--</div>
+          <div id="account-ident-display" style="font-size:12px;color:var(--muted);margin-top:2px;"></div>
         </div>
         <span id="license-pill" class="pill">--</span>
       </div>
       <div id="license-meta" class="meta"></div>
     </div>
 
-    <!-- Payment methods card -->
+    <!-- Plan selector & checkout -->
     <div id="payment-card" class="card hidden">
-      <div class="price-box">
+      <h3 class="section-title">1. Alege pachetul lunar</h3>
+      <div class="plans-grid">
+        <div id="plan-solo" class="plan-card" data-plan="solo">
+          <div class="plan-title">Solo</div>
+          <div class="plan-price">1,99 € <span style="font-size:12px;color:var(--muted);font-weight:500;">/ lună</span></div>
+          <div class="plan-sub">10 RON / lună<br>1 dispozitiv activ</div>
+        </div>
+        <div id="plan-family" class="plan-card selected" data-plan="family">
+          <span class="popular-badge">Cel mai popular</span>
+          <div class="plan-title">Family</div>
+          <div class="plan-price">3,99 € <span style="font-size:12px;color:var(--muted);font-weight:500;">/ lună</span></div>
+          <div class="plan-sub">20 RON / lună<br>3 dispozitive + Cloud Sync</div>
+        </div>
+      </div>
+
+      <div id="founding-active-banner" class="promo-banner hidden">
+        🌟 <b>Founding Member activ (FONDATOR):</b> tarif redus la <b>2,49 € / lună</b> (12 RON) pentru <b>3 dispozitive + Cloud Sync</b>!
+      </div>
+
+      <div class="input-row" style="margin-bottom:14px;">
+        <input id="promo-input" class="upper" type="text" placeholder="Cod Promo / Founding Member (ex: FONDATOR)" maxlength="24">
+        <button id="btn-apply-promo" class="btn btn-secondary" style="width:auto;padding:0 16px;">Aplică</button>
+      </div>
+
+      <div class="id-highlight">
         <div>
-          <div class="price-main">6 LEI / 30 zile</div>
-          <div class="note" style="margin:2px 0 0;">Licență aplicație player Flo Lite TV</div>
+          <div style="font-size:11px;color:var(--muted);text-transform:uppercase;">ID-ul Contului Tău</div>
+          <div id="copy-account-label" style="font-size:20px;font-weight:800;color:var(--cyan);">ID: #--</div>
         </div>
-        <div id="eur-equiv" class="price-sub">~1.20 €</div>
+        <button id="btn-copy-id" class="btn btn-cyan" style="width:auto;padding:10px 14px;font-size:13px;">📋 Copiază ID-ul</button>
+      </div>
+      <div class="note" style="margin-top:-8px;margin-bottom:14px;">
+        💡 Adaugă acest ID la mesajul plății pe Revolut sau PayPal pentru activare rapidă.
       </div>
 
-      <button id="btn-paypal" class="btn btn-paypal">
-        <span>Plătește Automat cu PayPal</span>
-      </button>
-      <div id="paypal-note" class="note">Deblocare automată pe TV în 3–5 secunde după confirmare.</div>
+      <h3 class="section-title">2. Achită (<span id="selected-total-label">3,99 € / 20 RON</span>)</h3>
 
-      <div id="paypal-me-section" class="hidden">
-        <a id="btn-paypal-me-link" class="btn btn-paypal" href="#">
-          <span id="paypal-me-label">Plătește prin PayPal.me</span>
+      <!-- Revolut official web link + QR -->
+      <div id="revolut-section">
+        <a id="btn-revolut-link" class="btn btn-revolut" href="https://revolut.me/floringagiu" target="_blank" rel="noopener noreferrer">
+          <span>💳 Plătește cu Revolut (<span id="rev-amount-lbl">3,99 € / 20 RON</span>)</span>
         </a>
-        <div class="note">
-          1. Deschide linkul de mai sus și trece la mesaj codul TV:
-          <span id="copy-pp-chip" class="copy-ref">--</span>
-        </div>
-        <div id="paypal-me-step2" class="hidden" style="margin-top:10px;padding:10px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid var(--border);">
-          <div class="note" style="margin-top:0;">2. Abia după ce ai trimis banii în PayPal, scrie numele tău PayPal pentru verificare:</div>
-          <input id="paypal-me-sender" type="text" placeholder="Nume titular PayPal" maxlength="50" style="width:100%;margin-top:8px;text-transform:none;letter-spacing:0;">
-          <button id="btn-paypal-me-paid" class="btn btn-secondary" style="margin-top:8px;padding:11px;font-size:13px;">
-            Am finalizat transferul PayPal (Cere Activare)
-          </button>
+        <div class="qr-box">
+          <canvas id="revolut-qr-canvas" width="120" height="120"></canvas>
+          <div>
+            <div style="font-size:13px;font-weight:700;color:#fff;">Cod QR Revolut</div>
+            <div class="note" style="margin-top:4px;">Scanează direct cu camera din aplicația Revolut dacă ești pe TV sau PC, apoi scrie <b id="qr-id-hint">#--</b> la descriere.</div>
+          </div>
         </div>
       </div>
 
-      <div id="revolut-section" class="hidden" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
-        <a id="btn-revolut-link" class="btn btn-revolut" href="#">
-          <span>Plătește 6 LEI prin Revolut</span>
+      <!-- PayPal official web link (or Business API button) -->
+      <div style="margin-top:10px;">
+        <button id="btn-paypal" class="btn btn-paypal hidden">
+          <span>Plătește Automat cu PayPal API</span>
+        </button>
+        <a id="btn-paypal-me-link" class="btn btn-paypal" href="#" target="_blank" rel="noopener noreferrer">
+          <span id="paypal-me-label">💙 Plătește 3.99 EUR prin PayPal.me</span>
         </a>
-        <div class="note">
-          1. Deschide Revolut și trece la mesaj codul TV:
-          <span id="copy-ref-chip" class="copy-ref">--</span>
-        </div>
-        <div id="revolut-step2" class="hidden" style="margin-top:10px;padding:10px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid var(--border);">
-          <div class="note" style="margin-top:0;">2. Abia după ce ai trimis cei 6 LEI în Revolut, scrie numele tău Revolut pentru verificare:</div>
-          <input id="revolut-sender" type="text" placeholder="Nume titular Revolut (ex: Ion Popescu)" maxlength="50" style="width:100%;margin-top:8px;text-transform:none;letter-spacing:0;">
-          <button id="btn-revolut-paid" class="btn btn-secondary" style="margin-top:8px;padding:11px;font-size:13px;">
-            Am finalizat transferul Revolut (Cere Activare)
-          </button>
-        </div>
+      </div>
+
+      <!-- One-click notification to admin + Telegram Bot -->
+      <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
+        <input id="notify-sender" type="text" placeholder="Opțional: numele tău Revolut / PayPal" maxlength="50" style="width:100%;margin-bottom:8px;">
+        <button id="btn-notify-paid" class="btn btn-green">
+          ✅ Am efectuat plata – Notifică activarea
+        </button>
+        <div class="note">Trimite alertă instant administratorului pe Telegram și marchează contul în așteptare pentru validare 1-click.</div>
       </div>
     </div>
 
-    <!-- Voucher / Activation code -->
+    <!-- Voucher Card -->
     <div id="voucher-card" class="card hidden">
-      <h3 class="section-title">Ai un Cod de Activare (Voucher)?</h3>
+      <h3 class="section-title">🎟️ Ai un cod voucher / preplătit?</h3>
       <div class="input-row">
-        <input id="voucher-input" type="text" placeholder="FLO5-XXXX-YYYY" maxlength="20">
-        <button id="btn-redeem" class="btn btn-cyan" style="width:auto;padding:0 18px;">Activează</button>
+        <input id="voucher-input" class="upper" type="text" placeholder="FLO5-XXXX-XXXX" maxlength="24">
+        <button id="btn-redeem" class="btn btn-secondary" style="width:auto;padding:0 16px;">Activează</button>
       </div>
-      <div class="note">Poți introduce codul aici de pe telefon sau direct pe televizor.</div>
     </div>
 
-    <div class="note" style="text-align:center;padding:6px 4px;">
-      🔒 Nu solicităm niciodată date de card sau parole PayPal/Revolut pe acest site.<br>
-      <a href="/" style="color:var(--cyan);text-decoration:none;">Acasă Flo Lite TV 5.0</a> • Suport: gagiomen@gmail.com
+    <div style="text-align:center;">
+      <a href="/" style="color:var(--cyan);font-size:13px;text-decoration:none;">← Înapoi la Playerul Web Flo Lite</a>
     </div>
   </div>
 
+  <script src="/vendor/qr.js" defer></script>
   <script src="/pay.js" defer></script>
 </body>
 </html>

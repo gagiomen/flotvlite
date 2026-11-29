@@ -23,9 +23,20 @@ function getOrCreateWebDeviceId() {
   return id;
 }
 
+function getWebDeviceLabel() {
+  const ua = navigator.userAgent || '';
+  if (ua.includes('Android')) return 'Web Browser Android';
+  if (ua.includes('Windows')) return 'Browser Windows';
+  if (ua.includes('Mac')) return 'Browser Mac';
+  if (ua.includes('Linux')) return 'Browser Linux';
+  return 'Web Browser';
+}
+
 let webLicensePollTimer = null;
-let currentBootSessionToken = '';
+let currentBootSessionToken = localStorage.getItem('flolite_session_token') || '';
 let currentLicenseInfo = null;
+let webAuthMode = 'login';
+let vodProgressTimer = null;
 
 function stopWebLicensePoller() {
   if (webLicensePollTimer) {
@@ -34,19 +45,222 @@ function stopWebLicensePoller() {
   }
 }
 
+function getVodProgressList() {
+  try {
+    return JSON.parse(localStorage.getItem('flolite_vod_progress') || '[]') || [];
+  } catch {
+    return [];
+  }
+}
+
+function saveVodProgressLocalAndCloud(item) {
+  if (!item || !item.title) return;
+  let list = getVodProgressList().filter(
+    (x) => !(x.catalog === item.catalog && (x.id === item.id || x.title === item.title) && Number(x.episodeNumber || 1) === Number(item.episodeNumber || 1))
+  );
+  list.unshift({ ...item, timestamp: item.timestamp || Date.now() });
+  list = list.slice(0, 30);
+  localStorage.setItem('flolite_vod_progress', JSON.stringify(list));
+  renderVodContinueWatching();
+  if (currentBootSessionToken) {
+    fetch('/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${currentBootSessionToken}` },
+      body: JSON.stringify({ vod_progress: list }),
+    }).catch(() => {});
+  }
+}
+
+function pushFavoritesToCloud(favs) {
+  if (!currentBootSessionToken) return;
+  fetch('/api/sync', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${currentBootSessionToken}` },
+    body: JSON.stringify({ favorites: favs, replace_favorites: true }),
+  }).catch(() => {});
+}
+
+function hydrateCloudFavorites(cloudFavs) {
+  if (!Array.isArray(cloudFavs) || !cloudFavs.length) return;
+  const resolvedIds = [];
+  const seen = new Set();
+  for (const key of cloudFavs) {
+    const k = String(key || '').trim();
+    if (!k) continue;
+    const found = (state.channels || []).find((c) => c.id === k || c.name === k);
+    const idToStore = found ? found.id : k;
+    if (!seen.has(idToStore)) {
+      seen.add(idToStore);
+      resolvedIds.push(idToStore);
+    }
+  }
+  const localFavs = getFavorites();
+  const merged = [...resolvedIds];
+  for (const lf of localFavs) {
+    if (!seen.has(lf)) {
+      seen.add(lf);
+      merged.push(lf);
+    }
+  }
+  localStorage.setItem('flolite_favorites', JSON.stringify(merged));
+}
+
+function formatRemainingText(lic) {
+  if (!lic) return '--';
+  if (lic.status === 'trial_pending') return 'Trial 48h (la primul Play)';
+  if (lic.status === 'trial') return `Trial activ: ${lic.hours_left ?? 48}h ${lic.mins_left ?? 0}m`;
+  if (lic.licensed) {
+    const planLbl = lic.plan === 'solo' ? 'Solo' : (lic.plan === 'founding' ? 'Founding' : 'Family');
+    const expStr = lic.expires_at ? new Date(lic.expires_at).toLocaleDateString('ro-RO') : '';
+    return `Abonament ${planLbl} activ până la ${expStr}`;
+  }
+  return lic.status === 'banned' ? 'Cont blocat' : 'Expirat';
+}
+
 function updateLicenseHeaderUI(lic) {
   currentLicenseInfo = lic;
   const btn = document.getElementById('btn-license-status');
   const txt = document.getElementById('lic-pill-text');
   if (!btn || !txt || !lic) return;
+  const code = lic.account_code || lic.pairing_code || '--';
+  localStorage.setItem('flolite_account_code', code);
+  if (lic.identifier) localStorage.setItem('flolite_account_ident', lic.identifier);
+
   if (lic.licensed) {
     btn.classList.remove('expired');
-    const lbl = lic.status === 'trial' ? 'Probă' : 'Activ';
-    txt.textContent = `${lbl} ${lic.days_left}z • ${lic.pairing_code}`;
+    if (lic.status === 'trial_pending') txt.textContent = `Trial 48h • #${code}`;
+    else if (lic.status === 'trial') txt.textContent = `Trial ${lic.hours_left}h ${lic.mins_left}m • #${code}`;
+    else txt.textContent = `${lic.plan === 'solo' ? 'Solo' : 'Family'} ${lic.days_left}z • #${code}`;
   } else {
     btn.classList.add('expired');
-    txt.textContent = `Expirat • ${lic.pairing_code}`;
+    txt.textContent = `Expirat • #${code}`;
   }
+}
+
+function syncWebAuthTabUI(lic) {
+  const form = document.getElementById('web-auth-form');
+  const loggedBar = document.getElementById('web-auth-logged-bar');
+  const devPanel = document.getElementById('web-devices-panel');
+  const loggedSum = document.getElementById('web-logged-summary');
+  const tabLogin = document.getElementById('web-tab-login');
+  const tabReg = document.getElementById('web-tab-register');
+  const tabDev = document.getElementById('web-tab-devices');
+  const btnSub = document.getElementById('btn-web-auth-submit');
+
+  if (tabLogin) tabLogin.classList.toggle('active', webAuthMode === 'login');
+  if (tabReg) tabReg.classList.toggle('active', webAuthMode === 'register');
+  if (tabDev) tabDev.classList.toggle('active', webAuthMode === 'devices');
+
+  if (webAuthMode === 'devices') {
+    if (form) form.classList.add('hidden');
+    if (loggedBar) loggedBar.classList.add('hidden');
+    if (devPanel) devPanel.classList.remove('hidden');
+    loadWebDevicesList();
+    return;
+  }
+  if (devPanel) devPanel.classList.add('hidden');
+
+  if (lic && !lic.needs_credentials && lic.identifier && webAuthMode === 'login') {
+    if (form) form.classList.add('hidden');
+    if (loggedBar) loggedBar.classList.remove('hidden');
+    if (loggedSum) loggedSum.textContent = `✅ Conectat: ${lic.identifier} (#${lic.account_code}) • Pachet ${lic.plan} (${lic.max_devices} dev)`;
+  } else {
+    if (loggedBar) loggedBar.classList.add('hidden');
+    if (form) form.classList.remove('hidden');
+    if (btnSub) {
+      btnSub.textContent = webAuthMode === 'register'
+        ? (lic && lic.needs_credentials ? 'Salvează Email & PIN' : 'Creează Cont')
+        : 'Intră';
+    }
+  }
+}
+
+async function loadWebDevicesList() {
+  const listEl = document.getElementById('web-devices-list');
+  if (!listEl || !currentBootSessionToken) return;
+  listEl.innerHTML = '<div style="color:#94a3b8;font-size:12px;">Se încarcă dispozitivele...</div>';
+  try {
+    const res = await fetch(`/api/auth/devices?st=${encodeURIComponent(currentBootSessionToken)}`);
+    const data = await res.json();
+    if (!res.ok) {
+      listEl.innerHTML = `<div style="color:#fca5a5;font-size:12px;">${data.error || 'Eroare'}</div>`;
+      return;
+    }
+    const devs = data.devices || [];
+    listEl.innerHTML = '';
+    devs.forEach((d) => {
+      const row = document.createElement('div');
+      row.className = 'web-dev-row';
+      const icon = d.client_type === 'tv' ? '📺' : d.client_type === 'mobile' ? '📱' : '💻';
+      row.innerHTML = `<div><strong>${icon} ${d.device_label}</strong>${d.is_current ? ' <span style="color:#00e5ff;">(Acesta)</span>' : ''}<div style="font-size:11px;color:#94a3b8;">Activ: ${new Date(d.last_seen_at).toLocaleString('ro-RO')}</div></div>`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'web-dev-btn-kick';
+      btn.textContent = 'Deconectează acest dispozitiv';
+      btn.onclick = async () => {
+        btn.disabled = true;
+        await fetch('/api/auth/devices', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${currentBootSessionToken}` },
+          body: JSON.stringify({ target_device_id: d.device_id }),
+        });
+        if (d.is_current) {
+          localStorage.removeItem('flolite_session_token');
+          currentBootSessionToken = '';
+          location.reload();
+        } else {
+          loadWebDevicesList();
+        }
+      };
+      row.appendChild(btn);
+      listEl.appendChild(row);
+    });
+  } catch {
+    listEl.innerHTML = '<div style="color:#fca5a5;font-size:12px;">Eroare de rețea.</div>';
+  }
+}
+
+function showDeviceLimitModal(limitPayload, retryCallback) {
+  const ov = document.getElementById('web-device-limit-overlay');
+  const sub = document.getElementById('web-limit-sub');
+  const listEl = document.getElementById('web-limit-devices-list');
+  const upg = document.getElementById('web-limit-upgrade-link');
+  const cancelBtn = document.getElementById('btn-web-limit-cancel');
+  if (!ov || !listEl) return;
+
+  if (sub) sub.textContent = limitPayload.message || `Ai atins limita de ${limitPayload.max_devices} dispozitiv(e) active simultan.`;
+  if (upg) upg.href = `/pay?code=${encodeURIComponent(limitPayload.account_code || '')}&plan=family`;
+  listEl.innerHTML = '';
+
+  (limitPayload.devices || []).forEach((d) => {
+    const row = document.createElement('div');
+    row.className = 'web-dev-row';
+    const icon = d.client_type === 'tv' ? '📺' : d.client_type === 'mobile' ? '📱' : '💻';
+    row.innerHTML = `<div><strong>${icon} ${d.device_label}</strong><div style="font-size:11px;color:#94a3b8;">Activ: ${new Date(d.last_seen_at).toLocaleString('ro-RO')}</div></div>`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'web-dev-btn-kick';
+    btn.textContent = 'Deconectează acest dispozitiv';
+    btn.onclick = async () => {
+      btn.disabled = true;
+      const r = await fetch('/api/auth/devices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ manage_token: limitPayload.manage_token, target_device_id: d.device_id }),
+      });
+      if (r.ok) {
+        ov.classList.add('hidden');
+        if (typeof retryCallback === 'function') await retryCallback();
+      } else {
+        btn.disabled = false;
+      }
+    };
+    row.appendChild(btn);
+    listEl.appendChild(row);
+  });
+
+  if (cancelBtn) cancelBtn.onclick = () => ov.classList.add('hidden');
+  ov.classList.remove('hidden');
 }
 
 function showWebLicenseGate(lic, allowDismiss = false) {
@@ -55,33 +269,39 @@ function showWebLicenseGate(lic, allowDismiss = false) {
   const titleEl = document.getElementById('web-gate-title');
   const subEl = document.getElementById('web-gate-sub');
   const codeEl = document.getElementById('web-gate-code');
+  const identEl = document.getElementById('web-gate-ident');
   const payEl = document.getElementById('web-pay-link');
+  const qrPayEl = document.getElementById('web-qr-pay-anchor');
   const qrUrlLbl = document.getElementById('web-qr-url-label');
   const closeBtn = document.getElementById('btn-web-close-gate');
   const msgEl = document.getElementById('web-gate-msg');
   const canvas = document.getElementById('web-qr-canvas');
 
-  const payUrl = lic.pay_url || (`${location.origin}/pay.html?code=${encodeURIComponent(lic.pairing_code || '')}`);
-  if (codeEl) codeEl.textContent = lic.pairing_code || '--';
-  if (payEl) payEl.href = `/pay?code=${encodeURIComponent(lic.pairing_code || '')}`;
+  const code = lic.account_code || lic.pairing_code || '--';
+  const payUrl = lic.pay_url || (`${location.origin}/pay?code=${encodeURIComponent(code)}`);
+  if (codeEl) codeEl.textContent = `#${code}`;
+  if (identEl) identEl.textContent = lic.identifier ? lic.identifier : 'Fără Email/PIN configurat';
+  if (payEl) payEl.href = `/pay?code=${encodeURIComponent(code)}`;
+  if (qrPayEl) qrPayEl.href = `/pay?code=${encodeURIComponent(code)}`;
   if (qrUrlLbl) qrUrlLbl.textContent = payUrl.replace(/^https?:\/\//, '');
   if (canvas && typeof window.renderFloQr === 'function') {
     window.renderFloQr(canvas, payUrl);
   }
 
   if (lic.licensed && allowDismiss) {
-    if (titleEl) titleEl.textContent = `Licență Activă (${lic.days_left} zile rămase)`;
-    if (subEl) subEl.textContent = 'Poți prelungi oricând (+30 zile peste data curentă) scanând codul QR sau folosind butonul de plată.';
+    if (titleEl) titleEl.textContent = formatRemainingText(lic);
+    if (subEl) subEl.textContent = `Pachet ${lic.plan === 'solo' ? 'Solo (1 dev)' : 'Family / Trial (3 dev + Cloud Sync)'}. Poți salva email+PIN sau prelungi oricând (+30 zile).`;
     if (closeBtn) closeBtn.classList.remove('hidden');
-    if (msgEl) msgEl.textContent = 'Acces activ. Poți continua vizionarea sau prelungi abonamentul.';
+    if (msgEl) msgEl.textContent = 'Acces activ. Poți continua vizionarea sau gestiona dispozitivele.';
     stopWebLicensePoller();
   } else {
-    if (titleEl) titleEl.textContent = lic.status === 'banned' ? 'Acces Blocat pe Acest Dispozitiv' : 'Perioada de Probă a Expirat';
-    if (subEl) subEl.textContent = 'Scanează codul QR cu telefonul sau apasă Plătește pentru deblocare instantă (+30 zile).';
+    if (titleEl) titleEl.textContent = lic.status === 'banned' ? 'Acces Blocat pe Acest Cont' : (lic.revoked ? 'Dispozitiv Deconectat' : 'Perioada de Probă 48h a Expirat');
+    if (subEl) subEl.textContent = 'Scanează codul QR cu telefonul sau alege pachetul Solo (1,99€) / Family (3,99€) pentru deblocare instantă.';
     if (closeBtn) closeBtn.classList.add('hidden');
     if (msgEl) msgEl.textContent = '🔄 Verificare automată activă la fiecare 4 secunde...';
     startWebLicensePoller();
   }
+  syncWebAuthTabUI(lic);
   ov.classList.remove('hidden');
 }
 
@@ -96,7 +316,10 @@ function startWebLicensePoller() {
   webLicensePollTimer = setInterval(async () => {
     try {
       const devId = getOrCreateWebDeviceId();
-      const res = await fetch(`/api/tv/status?device_id=${encodeURIComponent(devId)}`);
+      const q = currentBootSessionToken
+        ? `st=${encodeURIComponent(currentBootSessionToken)}&device_id=${encodeURIComponent(devId)}`
+        : `device_id=${encodeURIComponent(devId)}`;
+      const res = await fetch(`/api/tv/status?${q}`);
       if (!res.ok) return;
       const st = await res.json();
       updateLicenseHeaderUI(st);
@@ -109,15 +332,58 @@ function startWebLicensePoller() {
   }, 4000);
 }
 
+async function notifyPlaybackStarted() {
+  try {
+    const devId = getOrCreateWebDeviceId();
+    const res = await fetch('/api/playback/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_token: currentBootSessionToken, device_id: devId }),
+    });
+    const data = await res.json();
+    if (res.status === 403 || !data.playable) {
+      currentBootSessionToken = '';
+      destroyActivePlayers();
+      if (dom.video) dom.video.pause();
+      if (data.account) showWebLicenseGate(data.account, false);
+      return false;
+    }
+    if (data.account) {
+      updateLicenseHeaderUI(data.account);
+    }
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 async function bootstrapLicensedPlayer(playAfter = true) {
   const devId = getOrCreateWebDeviceId();
   const res = await fetch('/api/tv/bootstrap', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ device_id: devId, device_label: 'Web Browser' })
+    body: JSON.stringify({
+      device_id: devId,
+      device_label: getWebDeviceLabel(),
+      client_type: 'web',
+      session_token: currentBootSessionToken,
+    }),
   });
+
+  if (res.status === 409) {
+    const errData = await res.json();
+    showDeviceLimitModal(errData, () => bootstrapLicensedPlayer(playAfter));
+    return false;
+  }
+
   if (!res.ok) throw new Error('Bootstrap HTTP ' + res.status);
   const boot = await res.json();
+
+  if (boot.revoked) {
+    localStorage.removeItem('flolite_session_token');
+    currentBootSessionToken = '';
+  }
+
   updateLicenseHeaderUI(boot);
   if (!boot.licensed || boot.locked) {
     currentBootSessionToken = '';
@@ -131,6 +397,10 @@ async function bootstrapLicensedPlayer(playAfter = true) {
   }
 
   currentBootSessionToken = boot.session_token || '';
+  if (currentBootSessionToken) {
+    localStorage.setItem('flolite_session_token', currentBootSessionToken);
+  }
+
   let epgRes = {};
   try {
     const localEpgStr = localStorage.getItem('flolite_epg_cache');
@@ -148,12 +418,16 @@ async function bootstrapLicensedPlayer(playAfter = true) {
   state.radioChannels = state.channels.filter(c => c.is_radio);
   state.epg = epgRes || {};
 
-  // Restore Radio icon on radio channels without explicit PNG
   state.radioChannels.forEach(r => {
     if (!r.logo) r.logo = 'logos/Radio939.png';
   });
 
-  ensureVodCatalogLoaded().catch(() => {});
+  hydrateCloudFavorites(boot.favorites);
+  if (Array.isArray(boot.vod_progress) && boot.vod_progress.length) {
+    localStorage.setItem('flolite_vod_progress', JSON.stringify(boot.vod_progress));
+  }
+
+  ensureVodCatalogLoaded().then(() => renderVodContinueWatching()).catch(() => {});
   const savedMode = localStorage.getItem('flolite_last_mode') || 'tv';
   switchMode(savedMode, playAfter);
   return true;
@@ -166,12 +440,73 @@ function setupWebLicenseControls() {
   const btnRedeem = document.getElementById('btn-web-redeem');
   const inpVoucher = document.getElementById('web-voucher-input');
   const msgEl = document.getElementById('web-gate-msg');
+  const tabLogin = document.getElementById('web-tab-login');
+  const tabReg = document.getElementById('web-tab-register');
+  const tabDev = document.getElementById('web-tab-devices');
+  const authIdent = document.getElementById('web-auth-ident');
+  const authPin = document.getElementById('web-auth-pin');
+  const btnAuthSub = document.getElementById('btn-web-auth-submit');
+  const btnLogout = document.getElementById('btn-web-logout');
 
   if (btnLic) {
     btnLic.addEventListener('click', () => {
       if (currentLicenseInfo) showWebLicenseGate(currentLicenseInfo, Boolean(currentLicenseInfo.licensed));
     });
   }
+  if (tabLogin) tabLogin.addEventListener('click', () => { webAuthMode = 'login'; syncWebAuthTabUI(currentLicenseInfo); });
+  if (tabReg) tabReg.addEventListener('click', () => { webAuthMode = 'register'; syncWebAuthTabUI(currentLicenseInfo); });
+  if (tabDev) tabDev.addEventListener('click', () => { webAuthMode = 'devices'; syncWebAuthTabUI(currentLicenseInfo); });
+
+  if (btnLogout) {
+    btnLogout.addEventListener('click', () => {
+      localStorage.removeItem('flolite_session_token');
+      currentBootSessionToken = '';
+      webAuthMode = 'login';
+      if (currentLicenseInfo) currentLicenseInfo = { ...currentLicenseInfo, needs_credentials: true };
+      syncWebAuthTabUI(currentLicenseInfo);
+    });
+  }
+
+  if (btnAuthSub) {
+    const executeAuth = async () => {
+      const identifier = (authIdent && authIdent.value || '').trim();
+      const pin = (authPin && authPin.value || '').trim();
+      btnAuthSub.disabled = true;
+      if (msgEl) msgEl.textContent = 'Se procesează contul...';
+      try {
+        const isSavingGuest = webAuthMode === 'register' && currentLicenseInfo && currentLicenseInfo.needs_credentials && currentBootSessionToken;
+        const endpoint = isSavingGuest ? '/api/auth/profile' : (webAuthMode === 'register' ? '/api/auth/register' : '/api/auth/login');
+        const payload = isSavingGuest
+          ? { identifier, pin, session_token: currentBootSessionToken }
+          : { identifier, pin, device_id: getOrCreateWebDeviceId(), device_label: getWebDeviceLabel(), client_type: 'web', migrate_current: true };
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (res.status === 409 && data.error === 'DEVICE_LIMIT_REACHED') {
+          showDeviceLimitModal(data, executeAuth);
+          if (msgEl) msgEl.textContent = data.message;
+        } else if (res.ok && data.ok) {
+          if (data.session_token) {
+            currentBootSessionToken = data.session_token;
+            localStorage.setItem('flolite_session_token', data.session_token);
+          }
+          if (msgEl) msgEl.textContent = '✅ Cont conectat! Se sincronizează preferințele...';
+          await bootstrapLicensedPlayer(true);
+          hideWebLicenseGate();
+        } else {
+          if (msgEl) msgEl.textContent = data.error || 'Eroare autentificare.';
+        }
+      } catch {
+        if (msgEl) msgEl.textContent = 'Eroare de conexiune.';
+      }
+      btnAuthSub.disabled = false;
+    };
+    btnAuthSub.addEventListener('click', executeAuth);
+  }
+
   if (btnClose) btnClose.addEventListener('click', hideWebLicenseGate);
   if (btnCheck) {
     btnCheck.addEventListener('click', async () => {
@@ -194,7 +529,7 @@ function setupWebLicenseControls() {
         const res = await fetch('/api/tv/redeem', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ device_id: getOrCreateWebDeviceId(), code })
+          body: JSON.stringify({ device_id: getOrCreateWebDeviceId(), session_token: currentBootSessionToken, code })
         });
         const data = await res.json();
         if (res.ok && data.ok) {
@@ -404,7 +739,10 @@ async function init() {
     setInterval(async () => {
       try {
         const devId = getOrCreateWebDeviceId();
-        const r = await fetch(`/api/tv/status?device_id=${encodeURIComponent(devId)}`);
+        const q = currentBootSessionToken
+          ? `st=${encodeURIComponent(currentBootSessionToken)}&device_id=${encodeURIComponent(devId)}`
+          : `device_id=${encodeURIComponent(devId)}`;
+        const r = await fetch(`/api/tv/status?${q}`);
         if (r.ok) {
           const st = await r.json();
           updateLicenseHeaderUI(st);
@@ -417,7 +755,7 @@ async function init() {
           }
         }
       } catch {}
-    }, 5 * 60 * 1000);
+    }, 60 * 1000);
   } catch (err) {
     console.error('Eroare la incarcarea datelor:', err);
   }
@@ -536,6 +874,7 @@ function toggleFavorite(channelId) {
     favs.push(channelId);
   }
   localStorage.setItem('flolite_favorites', JSON.stringify(favs));
+  pushFavoritesToCloud(favs);
   return favs.includes(channelId);
 }
 
@@ -882,7 +1221,7 @@ function resolveStreamUrl(channel, streamObj, forceProxy = false) {
 }
 
 // Play Channel
-function playChannel(channel) {
+async function playChannel(channel) {
   state.currentChannel = channel;
   localStorage.setItem('flolite_last_channel_id', channel.id);
 
@@ -893,6 +1232,9 @@ function playChannel(channel) {
     state.lastTvChannel = channel;
     localStorage.setItem('flolite_last_tv_channel_id', channel.id);
   }
+
+  const canPlay = await notifyPlaybackStarted();
+  if (!canPlay) return;
 
   // Reset YouTube iframe if active
   if (dom.youtubePlayer) {
@@ -1808,6 +2150,40 @@ function setupEventListeners() {
     dom.btnVodNextEp.addEventListener('click', playNextVodEpisode);
   }
 
+  const btnReport = document.getElementById('btn-report-channel');
+  if (btnReport) {
+    btnReport.addEventListener('click', async () => {
+      const ch = state.currentChannel;
+      if (!ch) return;
+      const eff = getEffectiveStreams(ch);
+      const idx = typeof ch._activeStreamIdx === 'number' ? ch._activeStreamIdx : 0;
+      const streamUrl = (eff[idx] && eff[idx].url) || ch.url || '';
+      btnReport.disabled = true;
+      try {
+        await fetch('/api/report/channel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            session_token: currentBootSessionToken,
+            device_id: getOrCreateWebDeviceId(),
+            platform: 'web',
+            channel_id: ch.id || '',
+            channel_name: ch.name || 'Canal necunoscut',
+            stream_url: streamUrl,
+            reason: 'Raportat din player Web',
+          }),
+        });
+        if (dom.aspectToast) {
+          dom.aspectToast.textContent = `⚠ Canal raportat: ${ch.name}`;
+          dom.aspectToast.classList.remove('hidden');
+          clearTimeout(state.aspectToastTimeout);
+          state.aspectToastTimeout = setTimeout(() => dom.aspectToast.classList.add('hidden'), 2600);
+        }
+      } catch {}
+      btnReport.disabled = false;
+    });
+  }
+
   if (dom.btnScrollToPlayer) {
     dom.btnScrollToPlayer.addEventListener('click', () => {
       if (dom.playerSection) {
@@ -2440,8 +2816,48 @@ function renderVodUI() {
     dom.tabVodCartoonix.classList.remove('active');
   }
 
+  renderVodContinueWatching();
   buildVodCategories();
   renderVodGrid();
+}
+
+function renderVodContinueWatching() {
+  const sec = document.getElementById('vod-continue-section');
+  const listEl = document.getElementById('vod-continue-list');
+  if (!sec || !listEl) return;
+  const items = getVodProgressList();
+  if (!items.length) {
+    sec.classList.add('hidden');
+    return;
+  }
+  sec.classList.remove('hidden');
+  listEl.innerHTML = '';
+  items.slice(0, 12).forEach((it) => {
+    const pct = it.durationMs > 0 ? Math.min(100, Math.round((it.positionMs * 100) / it.durationMs)) : 15;
+    const min = Math.floor((it.positionMs || 0) / 60000);
+    const secRem = Math.floor(((it.positionMs || 0) % 60000) / 1000);
+    const card = document.createElement('div');
+    card.className = 'vod-continue-card';
+    card.innerHTML = `
+      <div style="font-size:11px;color:#00e5ff;font-weight:700;">${it.catalog || 'VOD'}${it.episodeNumber ? ` • Ep. ${it.episodeNumber}` : ''}</div>
+      <div style="font-size:13px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${it.title}</div>
+      <div style="font-size:11px;color:#94a3b8;margin-top:2px;">${it.subtitle || ''}${min || secRem ? ` • ${String(min).padStart(2, '0')}:${String(secRem).padStart(2, '0')}` : ''}</div>
+      <div class="vod-continue-bar"><div style="width:${pct}%"></div></div>
+    `;
+    card.onclick = () => {
+      if ((it.catalog || '').toUpperCase() === 'CINEPUB') {
+        const mv = (state.cinepubCatalog || []).find((m) => m.title === it.title || m.yt_id === it.id);
+        if (mv) playCinepubMovie(mv);
+      } else {
+        const sh = (state.cartoonixCatalog || []).find((s) => s.title === it.title || String(s.id) === String(it.id));
+        if (sh && sh.episodes && sh.episodes.length) {
+          const ep = sh.episodes[Math.max(0, (it.episodeNumber || 1) - 1)] || sh.episodes[0];
+          playCartoonixEpisode(sh, ep, it.positionMs || 0);
+        }
+      }
+    };
+    listEl.appendChild(card);
+  });
 }
 
 function buildVodCategories() {
@@ -2624,7 +3040,10 @@ function closeVodModal() {
   }
 }
 
-function playCartoonixEpisode(show, episode) {
+async function playCartoonixEpisode(show, episode, resumeMs = 0) {
+  const canPlay = await notifyPlaybackStarted();
+  if (!canPlay) return;
+
   state.currentVodShow = show;
   state.currentVodEpisode = episode;
   state.currentVodMovie = null;
@@ -2637,10 +3056,44 @@ function playCartoonixEpisode(show, episode) {
   dom.video.classList.remove('hidden');
 
   destroyActivePlayers();
+  clearInterval(vodProgressTimer);
 
   const fullUrl = 'https://cartoonix.ro/api' + encodeUriPath(episode.video_url);
+  const eps = show.episodes || [];
+  const epIdx = Math.max(0, eps.indexOf(episode));
+  if (!resumeMs) {
+    const saved = getVodProgressList().find(
+      (x) => x.catalog === 'CARTOONIX' && x.title === show.title && Number(x.episodeNumber || 1) === epIdx + 1
+    );
+    if (saved && saved.positionMs > 5000) resumeMs = saved.positionMs;
+  }
+
   dom.video.src = fullUrl;
+  dom.video.onloadedmetadata = () => {
+    if (resumeMs > 5000 && dom.video.duration && resumeMs / 1000 < dom.video.duration - 10) {
+      dom.video.currentTime = resumeMs / 1000;
+    }
+  };
   dom.video.play().catch(e => console.warn('Episode play error:', e));
+
+  const persistCur = () => {
+    if (!state.isVodPlaying || !state.currentVodShow) return;
+    saveVodProgressLocalAndCloud({
+      id: String(show.id || show.title),
+      title: show.title,
+      subtitle: episode.title || `Episod ${epIdx + 1}`,
+      videoUrl: fullUrl,
+      posterUrl: show.thumbnail || show.banner || '',
+      catalog: 'CARTOONIX',
+      channel: show.channel || 'Cartoonix',
+      episodeNumber: epIdx + 1,
+      positionMs: Math.round((dom.video.currentTime || 0) * 1000),
+      durationMs: Math.round((dom.video.duration || 0) * 1000),
+      timestamp: Date.now(),
+    });
+  };
+  persistCur();
+  vodProgressTimer = setInterval(persistCur, 10000);
 
   // Enable Theatre Mode & show VOD Theatre Controls
   if (dom.mainContent) dom.mainContent.classList.add('vod-playing');
@@ -2651,7 +3104,6 @@ function playCartoonixEpisode(show, episode) {
     dom.vodTheatreBadge.className = 'vod-theatre-badge badge-cartoonix';
     dom.vodTheatreTitle.textContent = `${show.title} • ${episode.title}`;
 
-    const eps = show.episodes || [];
     const idx = eps.indexOf(episode);
     dom.btnVodPrevEp.classList.toggle('hidden', idx <= 0);
     dom.btnVodNextEp.classList.toggle('hidden', idx < 0 || idx >= eps.length - 1);
@@ -2678,11 +3130,29 @@ function playCartoonixEpisode(show, episode) {
   }
 }
 
-function playCinepubMovie(movie) {
+async function playCinepubMovie(movie) {
+  const canPlay = await notifyPlaybackStarted();
+  if (!canPlay) return;
+
   state.currentVodShow = null;
   state.currentVodEpisode = null;
   state.currentVodMovie = movie;
   state.isVodPlaying = true;
+  clearInterval(vodProgressTimer);
+
+  saveVodProgressLocalAndCloud({
+    id: String(movie.yt_id || movie.title),
+    title: movie.title,
+    subtitle: `Film ${movie.year || 'Cinepub'}`,
+    videoUrl: `yt:${movie.yt_id || ''}`,
+    posterUrl: movie.poster || '',
+    catalog: 'CINEPUB',
+    channel: 'Cinepub',
+    episodeNumber: 1,
+    positionMs: 0,
+    durationMs: 0,
+    timestamp: Date.now(),
+  });
 
   destroyActivePlayers();
   dom.video.pause();
@@ -2728,6 +3198,7 @@ function playCinepubMovie(movie) {
 }
 
 function closeVodPlayer() {
+  clearInterval(vodProgressTimer);
   state.isVodPlaying = false;
   state.currentVodShow = null;
   state.currentVodEpisode = null;

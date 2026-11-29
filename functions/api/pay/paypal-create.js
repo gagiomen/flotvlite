@@ -1,10 +1,11 @@
 import {
-  DEFAULT_PRICE_EUR,
   PLAN_DAYS,
+  findAccountByAnyCode,
   getPayPalAccessToken,
   getPayPalBaseUrl,
   handleOptions,
   jsonResponse,
+  resolvePlanPricing,
 } from "../_shared.js";
 
 export async function onRequestOptions() {
@@ -17,18 +18,21 @@ export async function onRequestPost(context) {
 
   try {
     const body = await request.json();
-    const pairingCode = String(body.pairing_code || "").trim().toUpperCase();
-    if (!pairingCode) return jsonResponse({ error: "pairing_code lipsă" }, 400);
+    const rawCode = String(body.account_code || body.pairing_code || "").trim();
+    const planKey = String(body.plan || "family").trim();
+    const promoCode = String(body.promo_code || "").trim();
+    if (!rawCode) return jsonResponse({ error: "account_code lipsă" }, 400);
 
-    const lic = await env.DB.prepare("SELECT * FROM licenses WHERE pairing_code = ?").bind(pairingCode).first();
-    if (!lic) return jsonResponse({ error: "Dispozitiv negăsit" }, 404);
+    const acc = await findAccountByAnyCode(env.DB, rawCode);
+    if (!acc) return jsonResponse({ error: "Cont negăsit" }, 404);
 
+    const pricing = resolvePlanPricing(planKey, promoCode);
     const token = await getPayPalAccessToken(env);
     const base = getPayPalBaseUrl(env);
     const currency = env.PAYPAL_CURRENCY || "EUR";
-    const value = env.PAYPAL_PRICE_EUR || DEFAULT_PRICE_EUR;
     const origin = new URL(request.url).origin;
 
+    const customPayload = `${acc.id}|${pricing.key}|${pricing.promoCode || ""}`;
     const orderRes = await fetch(`${base}/v2/checkout/orders`, {
       method: "POST",
       headers: {
@@ -39,12 +43,12 @@ export async function onRequestPost(context) {
         intent: "CAPTURE",
         purchase_units: [
           {
-            reference_id: lic.pairing_code,
-            custom_id: lic.id,
-            description: `Flo Lite TV Player - Licență ${PLAN_DAYS} zile (${lic.pairing_code})`,
+            reference_id: acc.account_code,
+            custom_id: customPayload,
+            description: `Flo Lite TV 5.0 - ${pricing.name} ${PLAN_DAYS} zile (#${acc.account_code})`,
             amount: {
               currency_code: currency,
-              value: String(value),
+              value: String(pricing.priceEur),
             },
           },
         ],
@@ -54,8 +58,8 @@ export async function onRequestPost(context) {
               brand_name: "Flo Lite TV",
               shipping_preference: "NO_SHIPPING",
               user_action: "PAY_NOW",
-              return_url: `${origin}/pay.html?code=${encodeURIComponent(lic.pairing_code)}&pp=return`,
-              cancel_url: `${origin}/pay.html?code=${encodeURIComponent(lic.pairing_code)}&pp=cancel`,
+              return_url: `${origin}/pay?code=${encodeURIComponent(acc.account_code)}&pp=return`,
+              cancel_url: `${origin}/pay?code=${encodeURIComponent(acc.account_code)}&pp=cancel`,
             },
           },
         },

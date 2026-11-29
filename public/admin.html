@@ -3,29 +3,31 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Flo Lite TV 5.0 • Panou Admin Licențe</title>
+  <title>Flo Lite TV 5.0 • Admin Conturi, Plăți & QA</title>
   <style>
-    :root { --bg:#0b111e; --card:#131d31; --border:#243554; --cyan:#00e5ff; --green:#22c55e; --red:#ef4444; --text:#f8fafc; --muted:#94a3b8; }
+    :root { --bg:#080d18; --card:#10192b; --border:#233554; --cyan:#00e5ff; --green:#22c55e; --amber:#f59e0b; --red:#ef4444; --text:#f8fafc; --muted:#94a3b8; }
     * { box-sizing:border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin:0; background:var(--bg); color:var(--text); padding:20px; }
-    .container { max-width:1100px; margin:0 auto; display:flex; flex-direction:column; gap:18px; }
+    .container { max-width:1240px; margin:0 auto; display:flex; flex-direction:column; gap:18px; }
     .header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
     .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:16px; overflow:auto; }
     h1, h2 { margin:0 0 10px; }
     h1 span { color:var(--cyan); }
-    input, button { padding:9px 12px; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:#fff; font-size:13px; }
+    input, select, button { padding:8px 11px; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:#fff; font-size:13px; }
     button { background:var(--cyan); color:#04101d; font-weight:700; border:none; cursor:pointer; }
     button.sec { background:#1e293b; color:#fff; border:1px solid var(--border); }
     button.ok { background:var(--green); color:#04140a; }
+    button.warn { background:var(--amber); color:#1a1000; }
     button.danger { background:var(--red); color:#fff; }
     table { width:100%; border-collapse:collapse; font-size:13px; }
     th, td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--border); white-space:nowrap; }
-    th { color:var(--muted); font-size:12px; text-transform:uppercase; }
+    th { color:var(--muted); font-size:11px; text-transform:uppercase; }
     .badge { padding:3px 8px; border-radius:999px; font-size:11px; font-weight:700; }
     .b-active { background:rgba(34,197,94,0.18); color:#86efac; }
-    .b-pending { background:rgba(245,158,11,0.2); color:#fde68a; }
+    .b-pending { background:rgba(245,158,11,0.22); color:#fde68a; }
+    .b-trial { background:rgba(0,229,255,0.16); color:#67e8f9; }
     .b-exp { background:rgba(239,68,68,0.18); color:#fca5a5; }
-    .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
     .hidden { display:none !important; }
     .dash-stack { display:flex; flex-direction:column; gap:18px; }
   </style>
@@ -33,7 +35,7 @@
 <body>
   <div class="container">
     <div class="header">
-      <h1>Flo Lite <span>TV 5.0</span> • Admin Licențe & Plăți</h1>
+      <h1>Flo Lite <span>TV 5.0</span> • Admin Comercial & QA</h1>
       <div class="row">
         <input id="admin-key" type="password" placeholder="ADMIN_SECRET">
         <button id="btn-login">Încarcă Date</button>
@@ -42,38 +44,52 @@
 
     <div id="dash" class="hidden dash-stack">
       <div class="card">
-        <h2>💳 Plăți (PayPal / Revolut / Vouchere)</h2>
+        <h2>💳 Plăți & Notificări Pending (<span id="pending-count">0</span> în așteptare)</h2>
         <table>
-          <thead><tr><th>Data</th><th>Cod TV</th><th>Metodă</th><th>Sumă</th><th>Status</th><th>Notă</th><th>Acțiune</th></tr></thead>
+          <thead><tr><th>Data</th><th>ID Cont</th><th>Metodă / Pachet</th><th>Sumă</th><th>Status</th><th>Notă</th><th>Acțiuni 1-Click</th></tr></thead>
           <tbody id="tb-payments"></tbody>
         </table>
       </div>
 
       <div class="card">
-        <h2>📺 Dispozitive & Licențe (<span id="lic-count">0</span>)</h2>
+        <div class="header">
+          <h2>👤 Conturi Utilizatori (<span id="acc-count">0</span>)</h2>
+          <input id="acc-search" type="text" placeholder="Caută după #FLO, email sau cod..." style="min-width:250px;">
+        </div>
         <table>
-          <thead><tr><th>Cod Scurt</th><th>Device ID</th><th>Status</th><th>Expiră la</th><th>Văzut</th><th>Acțiuni</th></tr></thead>
-          <tbody id="tb-licenses"></tbody>
+          <thead><tr><th>ID Cont</th><th>Email / Username</th><th>Pachet (Device-uri)</th><th>Status & Timp</th><th>Expiră la</th><th>Acțiuni Rapide</th></tr></thead>
+          <tbody id="tb-accounts"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>⚠️ Rapoarte Canale (QA Player) (<span id="rep-count">0</span> deschise)</h2>
+        <table>
+          <thead><tr><th>Data</th><th>Platformă</th><th>Canal</th><th>Motiv</th><th>Stream URL</th><th>Status</th><th>Acțiune</th></tr></thead>
+          <tbody id="tb-reports"></tbody>
         </table>
       </div>
 
       <div class="card">
         <div class="header">
-          <h2>🎟️ Coduri de Activare (Vouchere 30 zile)</h2>
+          <h2>🎟️ Coduri de Activare (Vouchere)</h2>
           <div class="row">
-            <input id="gen-count" type="number" value="5" min="1" max="50" style="width:75px;">
-            <input id="gen-days" type="number" value="30" min="1" max="365" style="width:75px;">
+            <select id="gen-plan">
+              <option value="family">Family (3 dev)</option>
+              <option value="solo">Solo (1 dev)</option>
+            </select>
+            <input id="gen-count" type="number" value="5" min="1" max="50" style="width:70px;">
+            <input id="gen-days" type="number" value="30" min="1" max="365" style="width:70px;">
             <button id="btn-gen-codes">Generează Coduri</button>
           </div>
         </div>
         <table>
-          <thead><tr><th>Cod Voucher</th><th>Zile</th><th>Status</th><th>Creat</th></tr></thead>
+          <thead><tr><th>Cod Voucher</th><th>Pachet</th><th>Zile</th><th>Status</th><th>Creat</th></tr></thead>
           <tbody id="tb-codes"></tbody>
         </table>
       </div>
     </div>
   </div>
-
   <script src="/admin.js" defer></script>
 </body>
 </html>

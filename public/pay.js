@@ -1,5 +1,8 @@
 const params = new URLSearchParams(location.search);
-let currentCode = (params.get('code') || '').trim().toUpperCase();
+let currentCode = (params.get('code') || localStorage.getItem('flolite_account_code') || '').trim();
+let selectedPlan = (params.get('plan') || 'family').toLowerCase() === 'solo' ? 'solo' : 'family';
+let appliedPromo = (params.get('promo') || '').trim().toUpperCase();
+let loadedAccount = null;
 
 const el = {
   banner: document.getElementById('status-banner'),
@@ -10,26 +13,28 @@ const el = {
   paymentCard: document.getElementById('payment-card'),
   voucherCard: document.getElementById('voucher-card'),
   codeDisplay: document.getElementById('tv-code-display'),
+  identDisplay: document.getElementById('account-ident-display'),
   pill: document.getElementById('license-pill'),
   meta: document.getElementById('license-meta'),
-  eurEquiv: document.getElementById('eur-equiv'),
+  planSolo: document.getElementById('plan-solo'),
+  planFamily: document.getElementById('plan-family'),
+  foundingBanner: document.getElementById('founding-active-banner'),
+  promoInput: document.getElementById('promo-input'),
+  btnApplyPromo: document.getElementById('btn-apply-promo'),
+  copyAccountLabel: document.getElementById('copy-account-label'),
+  btnCopyId: document.getElementById('btn-copy-id'),
+  selectedTotalLabel: document.getElementById('selected-total-label'),
+  revAmountLbl: document.getElementById('rev-amount-lbl'),
+  btnRevolutLink: document.getElementById('btn-revolut-link'),
+  revQrCanvas: document.getElementById('revolut-qr-canvas'),
+  qrIdHint: document.getElementById('qr-id-hint'),
   btnPaypal: document.getElementById('btn-paypal'),
-  paypalNote: document.getElementById('paypal-note'),
-  paypalMeSection: document.getElementById('paypal-me-section'),
   btnPaypalMeLink: document.getElementById('btn-paypal-me-link'),
   paypalMeLabel: document.getElementById('paypal-me-label'),
-  copyPpChip: document.getElementById('copy-pp-chip'),
-  paypalMeStep2: document.getElementById('paypal-me-step2'),
-  paypalMeSender: document.getElementById('paypal-me-sender'),
-  btnPaypalMePaid: document.getElementById('btn-paypal-me-paid'),
-  revolutSection: document.getElementById('revolut-section'),
-  btnRevolutLink: document.getElementById('btn-revolut-link'),
-  copyRefChip: document.getElementById('copy-ref-chip'),
-  revolutStep2: document.getElementById('revolut-step2'),
-  revolutSender: document.getElementById('revolut-sender'),
-  btnRevolutPaid: document.getElementById('btn-revolut-paid'),
+  notifySender: document.getElementById('notify-sender'),
+  btnNotifyPaid: document.getElementById('btn-notify-paid'),
   voucherInput: document.getElementById('voucher-input'),
-  btnRedeem: document.getElementById('btn-redeem')
+  btnRedeem: document.getElementById('btn-redeem'),
 };
 
 function showBanner(type, msg) {
@@ -44,66 +49,105 @@ function fmtDate(ms) {
   });
 }
 
-async function loadDevice(code) {
+function getEffectivePricing() {
+  if (appliedPromo === 'FONDATOR') {
+    return { key: 'founding', name: 'Founding Member', eur: '2.49', ron: 12, devices: 3 };
+  }
+  if (selectedPlan === 'solo') {
+    return { key: 'solo', name: 'Solo', eur: '1.99', ron: 10, devices: 1 };
+  }
+  return { key: 'family', name: 'Family', eur: '3.99', ron: 20, devices: 3 };
+}
+
+function renderPricingUI() {
+  el.planSolo.classList.toggle('selected', selectedPlan === 'solo' && appliedPromo !== 'FONDATOR');
+  el.planFamily.classList.toggle('selected', selectedPlan === 'family' || appliedPromo === 'FONDATOR');
+  el.foundingBanner.classList.toggle('hidden', appliedPromo !== 'FONDATOR');
+
+  const p = getEffectivePricing();
+  const displayEur = p.eur.replace('.', ',');
+  el.selectedTotalLabel.textContent = `${displayEur} € / ${p.ron} RON (${p.name})`;
+  el.revAmountLbl.textContent = `${displayEur} € / ${p.ron} RON`;
+
+  if (loadedAccount) {
+    const ppHandle = (loadedAccount.paypal_me_handle || 'gagiomen').replace(/^@/, '').trim();
+    const revHandle = (loadedAccount.revolut_handle || 'floringagiu').replace(/^@/, '').trim();
+    const cur = (loadedAccount.paypal_currency || 'EUR').toUpperCase();
+
+    const revUrl = `https://revolut.me/${encodeURIComponent(revHandle)}`;
+    el.btnRevolutLink.href = revUrl;
+    if (el.revQrCanvas && typeof window.renderFloQr === 'function') {
+      window.renderFloQr(el.revQrCanvas, revUrl);
+    }
+
+    el.btnPaypalMeLink.href = `https://www.paypal.me/${encodeURIComponent(ppHandle)}/${encodeURIComponent(p.eur)}${cur}`;
+    el.paypalMeLabel.textContent = `💙 Plătește ${p.eur} ${cur} prin PayPal.me`;
+  }
+}
+
+async function loadAccount(code) {
   if (!code) {
     el.finderCard.classList.remove('hidden');
     return;
   }
-  currentCode = code.trim().toUpperCase();
+  currentCode = code.trim();
   try {
-    const res = await fetch(`/api/pay/lookup?code=${encodeURIComponent(currentCode)}`);
+    const res = await fetch(`/api/pay/lookup?code=${encodeURIComponent(currentCode)}&plan=${encodeURIComponent(selectedPlan)}&promo=${encodeURIComponent(appliedPromo)}`);
     const data = await res.json();
     if (!res.ok) {
       el.finderCard.classList.remove('hidden');
-      showBanner('err', data.error || 'Cod TV negăsit.');
+      showBanner('err', data.error || 'Cont negăsit.');
       return;
     }
+
+    loadedAccount = data;
+    currentCode = data.account_code;
+    localStorage.setItem('flolite_account_code', data.account_code);
 
     el.finderCard.classList.add('hidden');
     el.deviceCard.classList.remove('hidden');
     el.paymentCard.classList.remove('hidden');
     el.voucherCard.classList.remove('hidden');
 
-    el.codeDisplay.textContent = data.pairing_code;
-    el.eurEquiv.textContent = `${data.price_eur} ${data.paypal_currency || 'EUR'}`;
+    el.codeDisplay.textContent = `#${data.account_code}`;
+    el.identDisplay.textContent = data.identifier ? `Cont: ${data.identifier}` : 'Cont neasociat încă cu email/PIN (poți seta în player)';
+    el.copyAccountLabel.textContent = `ID: #${data.account_code}`;
+    el.qrIdHint.textContent = `#${data.account_code}`;
 
-    if (data.licensed) {
+    if (data.status === 'trial_pending') {
+      el.pill.className = 'pill';
+      el.pill.textContent = 'Trial 48h Pregătit';
+      el.meta.textContent = 'Trialul complet de 48h (3 dispozitive) pornește abia când apeși Play pe primul stream. Poți alege un pachet lunar mai jos oricând.';
+    } else if (data.licensed) {
       el.pill.className = 'pill active';
-      el.pill.textContent = `Activ (${data.days_left} zile)`;
-      el.meta.textContent = `Licență valabilă până la ${fmtDate(data.expires_at)}. Orice prelungire adaugă +30 zile peste data curentă.`;
+      if (data.status === 'trial') {
+        el.pill.textContent = `Trial activ: ${data.hours_left}h ${data.mins_left}m`;
+        el.meta.textContent = `Trial activ (${data.max_devices} dispozitive) până la ${fmtDate(data.expires_at)}. Orice abonament achitat adaugă +30 zile.`;
+      } else {
+        const planLabel = data.plan === 'solo' ? 'Solo (1 dev)' : (data.plan === 'founding' ? 'Founding (3 dev)' : 'Family (3 dev)');
+        el.pill.textContent = `Abonament ${planLabel}`;
+        el.meta.textContent = `Abonament ${planLabel} activ până la ${fmtDate(data.expires_at)} (${data.days_left} zile rămase).`;
+      }
     } else {
       el.pill.className = 'pill expired';
       el.pill.textContent = 'Expirat';
-      el.meta.textContent = `Expirat la ${fmtDate(data.expires_at)}. Achită mai jos pentru deblocare instantă pe televizor.`;
+      el.meta.textContent = `Expirat la ${fmtDate(data.expires_at)}. Alege pachetul dorit și notifică activarea mai jos.`;
+    }
+
+    if (data.pending_payment) {
+      showBanner('info', `⏳ Există deja o plată în curs de verificare (${data.pending_payment.amount_charged}). Administratorul a fost notificat.`);
     }
 
     if (data.paypal_enabled) {
       el.btnPaypal.classList.remove('hidden');
-      el.paypalNote.classList.remove('hidden');
-      el.btnPaypal.disabled = false;
-      el.paypalMeSection.classList.add('hidden');
-    } else if (data.paypal_me_handle) {
-      el.btnPaypal.classList.add('hidden');
-      el.paypalNote.classList.add('hidden');
-      el.paypalMeSection.classList.remove('hidden');
-      const ppHandle = data.paypal_me_handle.replace(/^@/, '').trim();
-      const cur = (data.paypal_currency || 'EUR').toUpperCase();
-      el.btnPaypalMeLink.href = `https://www.paypal.me/${encodeURIComponent(ppHandle)}/${encodeURIComponent(data.price_eur)}${cur}`;
-      el.paypalMeLabel.textContent = `Plătește ${data.price_eur} ${cur} prin PayPal.me`;
-      el.copyPpChip.textContent = data.pairing_code;
+      el.btnPaypalMeLink.classList.add('hidden');
     } else {
-      el.btnPaypal.disabled = true;
-      el.paypalNote.textContent = 'PayPal Business API urmează să fie conectat din variabilele Cloudflare.';
+      el.btnPaypal.classList.add('hidden');
+      el.btnPaypalMeLink.classList.remove('hidden');
     }
 
-    if (data.revolut_handle) {
-      el.revolutSection.classList.remove('hidden');
-      const cleanHandle = data.revolut_handle.replace(/^@/, '').trim();
-      el.btnRevolutLink.href = `https://revolut.me/${encodeURIComponent(cleanHandle)}/ron${encodeURIComponent(data.price_ron)}/${encodeURIComponent(data.pairing_code)}`;
-      el.copyRefChip.textContent = data.pairing_code;
-    }
-    window.dispatchEvent(new Event('flolite-device-loaded'));
-  } catch (e) {
+    renderPricingUI();
+  } catch {
     showBanner('err', 'Eroare de conexiune la server.');
   }
 }
@@ -121,12 +165,12 @@ async function handlePayPalReturnIfPresent() {
       const res = await fetch('/api/pay/paypal-capture', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ order_id: token })
+        body: JSON.stringify({ order_id: token }),
       });
       const data = await res.json();
       if (res.ok && data.ok) {
-        showBanner('ok', `✅ Plată confirmată! Televizorul s-a deblocat (+30 zile). Expirare nouă: ${fmtDate(data.expires_at)}.`);
-        await loadDevice(currentCode);
+        showBanner('ok', `✅ Plată confirmată! Contul #${data.account_code} a fost activat (+30 zile).`);
+        await loadAccount(data.account_code || currentCode);
       } else {
         showBanner('err', data.error || 'Nu s-a putut confirma captura PayPal.');
       }
@@ -136,83 +180,97 @@ async function handlePayPalReturnIfPresent() {
   }
 }
 
-el.btnFindTv.addEventListener('click', () => loadDevice(el.manualInput.value));
-el.manualInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') loadDevice(el.manualInput.value);
+el.planSolo.addEventListener('click', () => {
+  selectedPlan = 'solo';
+  if (appliedPromo === 'FONDATOR') appliedPromo = '';
+  renderPricingUI();
+});
+el.planFamily.addEventListener('click', () => {
+  selectedPlan = 'family';
+  renderPricingUI();
+});
+el.btnApplyPromo.addEventListener('click', () => {
+  const code = (el.promoInput.value || '').trim().toUpperCase();
+  if (code === 'FONDATOR') {
+    appliedPromo = 'FONDATOR';
+    selectedPlan = 'family';
+    renderPricingUI();
+    showBanner('ok', '🌟 Cod promo FONDATOR aplicat: tarif Founding Member 2,49 € / lună (3 dispozitive).');
+  } else {
+    appliedPromo = '';
+    renderPricingUI();
+    showBanner('err', 'Cod promo invalid. Poți folosi codul FONDATOR dacă ai primit invitație.');
+  }
+});
+
+el.btnCopyId.addEventListener('click', async () => {
+  if (!currentCode) return;
+  const txt = `#${currentCode}`;
+  try {
+    await navigator.clipboard.writeText(txt);
+    el.btnCopyId.textContent = '✅ Copiat!';
+    setTimeout(() => { el.btnCopyId.textContent = '📋 Copiază ID-ul'; }, 2000);
+    showBanner('info', `ID-ul ${txt} a fost copiat! Adaugă-l la descrierea transferului Revolut / PayPal.`);
+  } catch {
+    showBanner('info', `Copiază manual ID-ul: ${txt}`);
+  }
+});
+
+el.btnNotifyPaid.addEventListener('click', async () => {
+  if (!currentCode) return;
+  el.btnNotifyPaid.disabled = true;
+  const pricing = getEffectivePricing();
+  try {
+    const res = await fetch('/api/pay/revolut-intent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        account_code: currentCode,
+        plan: pricing.key,
+        promo_code: appliedPromo,
+        provider: 'transfer',
+        sender_name: (el.notifySender.value || '').trim(),
+      }),
+    });
+    const data = await res.json();
+    if (res.ok && data.ok) {
+      el.pill.className = 'pill pending';
+      el.pill.textContent = 'Plată în verificare';
+      showBanner('ok', `✅ Notificare trimisă pentru #${data.account_code} (${pricing.name})! Administratorul a primit alerta și va activa contul în cel mai scurt timp.`);
+    } else {
+      showBanner('err', data.error || 'Nu s-a putut trimite notificarea.');
+    }
+  } catch {
+    showBanner('err', 'Eroare de rețea.');
+  }
+  el.btnNotifyPaid.disabled = false;
 });
 
 el.btnPaypal.addEventListener('click', async () => {
+  const pricing = getEffectivePricing();
   el.btnPaypal.disabled = true;
-  el.btnPaypal.textContent = 'Se inițiază PayPal...';
   try {
     const res = await fetch('/api/pay/paypal-create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pairing_code: currentCode })
+      body: JSON.stringify({ account_code: currentCode, plan: pricing.key, promo_code: appliedPromo }),
     });
     const data = await res.json();
     if (res.ok && data.approve_url) {
       location.href = data.approve_url;
       return;
     }
-    showBanner('err', data.error || 'Eroare creare comandă PayPal.');
+    showBanner('err', data.error || 'Eroare PayPal.');
   } catch {
     showBanner('err', 'Eroare rețea PayPal.');
   }
   el.btnPaypal.disabled = false;
-  el.btnPaypal.textContent = 'Plătește Automat cu PayPal';
 });
 
-function bindManualPayment(linkEl, step2El, chipEl, senderEl, btnEl, provider, label) {
-  let openedApp = false;
-  const syncOpened = () => {
-    if (currentCode && sessionStorage.getItem(`flolite_opened_${provider}`) === currentCode) {
-      openedApp = true;
-      step2El.classList.remove('hidden');
-    }
-  };
-  window.addEventListener('flolite-device-loaded', syncOpened);
-  window.addEventListener('pageshow', syncOpened);
-  linkEl.addEventListener('click', () => {
-    openedApp = true;
-    if (currentCode) sessionStorage.setItem(`flolite_opened_${provider}`, currentCode);
-    step2El.classList.remove('hidden');
-  });
-  chipEl.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(currentCode);
-      showBanner('info', `Codul ${currentCode} a fost copiat. Lipește-l la descrierea transferului ${label}.`);
-    } catch {}
-  });
-  btnEl.addEventListener('click', async () => {
-    const senderName = (senderEl.value || '').trim();
-    if (senderName.length < 3) {
-      showBanner('err', `Scrie numele titularului din aplicația ${label} ca să putem verifica plata.`);
-      senderEl.focus();
-      return;
-    }
-    btnEl.disabled = true;
-    try {
-      const res = await fetch('/api/pay/revolut-intent', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pairing_code: currentCode, provider, sender_name: senderName, opened_app: openedApp })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        showBanner('ok', `✅ Cerere trimisă pentru ${currentCode} (${senderName})! După ce verificăm încasarea în ${label}, TV-ul se deblochează automat.`);
-      } else {
-        showBanner('err', data.error || 'Eroare la trimiterea notificării.');
-      }
-    } catch {
-      showBanner('err', 'Eroare de rețea.');
-    }
-    btnEl.disabled = false;
-  });
-}
-
-bindManualPayment(el.btnPaypalMeLink, el.paypalMeStep2, el.copyPpChip, el.paypalMeSender, el.btnPaypalMePaid, 'paypal_me', 'PayPal');
-bindManualPayment(el.btnRevolutLink, el.revolutStep2, el.copyRefChip, el.revolutSender, el.btnRevolutPaid, 'revolut', 'Revolut');
+el.btnFindTv.addEventListener('click', () => loadAccount(el.manualInput.value));
+el.manualInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') loadAccount(el.manualInput.value);
+});
 
 el.btnRedeem.addEventListener('click', async () => {
   const code = (el.voucherInput.value || '').trim().toUpperCase();
@@ -222,15 +280,15 @@ el.btnRedeem.addEventListener('click', async () => {
     const res = await fetch('/api/tv/redeem', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pairing_code: currentCode, code })
+      body: JSON.stringify({ account_code: currentCode, code }),
     });
     const data = await res.json();
     if (res.ok && data.ok) {
-      showBanner('ok', `✅ Cod activat (+${data.days_added} zile)! Televizorul tău se va debloca în câteva secunde.`);
+      showBanner('ok', `✅ Voucher activat (+${data.days_added} zile)! Contul #${data.account_code} este activ.`);
       el.voucherInput.value = '';
-      await loadDevice(currentCode);
+      await loadAccount(currentCode);
     } else {
-      showBanner('err', data.error || 'Cod invalid sau deja folosit.');
+      showBanner('err', data.error || 'Cod invalid.');
     }
   } catch {
     showBanner('err', 'Eroare la activarea codului.');
@@ -239,6 +297,7 @@ el.btnRedeem.addEventListener('click', async () => {
 });
 
 (async () => {
-  await loadDevice(currentCode);
+  if (appliedPromo === 'FONDATOR') el.promoInput.value = 'FONDATOR';
+  await loadAccount(currentCode);
   await handlePayPalReturnIfPresent();
 })();

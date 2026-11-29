@@ -1,11 +1,11 @@
 import {
-  DEFAULT_PRICE_EUR,
-  PLAN_DAYS,
-  PLAN_PRICE_RON,
-  computeDaysLeft,
+  PLANS,
+  PROMO_CODES,
+  computeAccountStatus,
+  findAccountByAnyCode,
   handleOptions,
-  isLicenseActive,
   jsonResponse,
+  resolvePlanPricing,
 } from "../_shared.js";
 
 export async function onRequestOptions() {
@@ -17,30 +17,51 @@ export async function onRequestGet(context) {
   if (!env.DB) return jsonResponse({ error: "D1 database missing" }, 500);
 
   const url = new URL(request.url);
-  const code = (url.searchParams.get("code") || "").trim().toUpperCase();
-  if (!code) return jsonResponse({ error: "Cod lipsă" }, 400);
+  const code = (url.searchParams.get("code") || "").trim();
+  if (!code) return jsonResponse({ error: "Cod cont lipsă" }, 400);
 
-  const lic = await env.DB.prepare("SELECT id, pairing_code, status, expires_at, last_seen_at FROM licenses WHERE pairing_code = ?")
-    .bind(code)
-    .first();
-  if (!lic) {
-    return jsonResponse({ error: "Cod TV negăsit. Verifică codul de pe ecranul televizorului." }, 404);
+  let acc = await findAccountByAnyCode(env.DB, code);
+  if (!acc) {
+    acc = await env.DB.prepare("SELECT * FROM accounts WHERE identifier = ?").bind(code.toLowerCase()).first();
+  }
+  if (!acc) {
+    return jsonResponse({ error: "Cont negăsit. Verifică ID-ul contului (ex: FLO1024) sau emailul." }, 404);
   }
 
   const now = Date.now();
-  const active = isLicenseActive(lic, now);
+  const st = computeAccountStatus(acc, now);
+  const plan = url.searchParams.get("plan") || "family";
+  const promo = url.searchParams.get("promo") || "";
+  const selectedPricing = resolvePlanPricing(plan, promo);
+
+  const pendingRow = await env.DB
+    .prepare("SELECT id, plan, amount_charged, created_at FROM payments WHERE account_id = ? AND pending_verification = 1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1")
+    .bind(acc.id)
+    .first();
+
   return jsonResponse({
-    pairing_code: lic.pairing_code,
-    licensed: active,
-    status: lic.status,
-    expires_at: Number(lic.expires_at),
-    days_left: computeDaysLeft(lic.expires_at, now),
-    price_ron: PLAN_PRICE_RON,
-    price_eur: env.PAYPAL_PRICE_EUR || DEFAULT_PRICE_EUR,
-    paypal_currency: env.PAYPAL_CURRENCY || "EUR",
-    plan_days: PLAN_DAYS,
+    account_id: acc.id,
+    account_code: acc.account_code,
+    pairing_code: acc.account_code,
+    legacy_pairing_code: acc.legacy_pairing_code || "",
+    identifier: acc.identifier || "",
+    licensed: st.playable,
+    status: st.effectiveStatus,
+    plan: acc.plan || "trial",
+    max_devices: Number(acc.max_devices || 3),
+    trial_started: st.trialStarted,
+    expires_at: acc.expires_at ? Number(acc.expires_at) : null,
+    ms_left: st.msLeft,
+    hours_left: st.hoursLeft,
+    mins_left: st.minsLeft,
+    days_left: st.daysLeft,
+    plans: PLANS,
+    promo_codes: Object.keys(PROMO_CODES),
+    selected_pricing: selectedPricing,
+    pending_payment: pendingRow || null,
     paypal_enabled: Boolean(env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET),
-    paypal_me_handle: env.PAYPAL_ME_HANDLE || "",
-    revolut_handle: env.REVOLUT_HANDLE || "",
+    paypal_me_handle: env.PAYPAL_ME_HANDLE || "gagiomen",
+    revolut_handle: env.REVOLUT_HANDLE || "floringagiu",
+    paypal_currency: env.PAYPAL_CURRENCY || "EUR",
   });
 }

@@ -1,13 +1,13 @@
 import {
-  DEFAULT_PRICE_EUR,
-  PLAN_DAYS,
-  PLAN_PRICE_RON,
-  computeDaysLeft,
-  getOrCreateLicense,
+  PLANS,
+  computeAccountStatus,
+  createOrGetDeviceAccount,
+  extractBearerOrParamToken,
   handleOptions,
-  isLicenseActive,
   jsonResponse,
+  verifySessionToken,
 } from "../_shared.js";
+import { buildPublicAccountObj } from "../auth/register.js";
 
 export async function onRequestOptions() {
   return handleOptions();
@@ -18,23 +18,57 @@ export async function onRequestGet(context) {
   if (!env.DB) return jsonResponse({ error: "D1 database missing" }, 500);
 
   const url = new URL(request.url);
-  const deviceId = url.searchParams.get("device_id") || "";
-  if (deviceId.length < 8) return jsonResponse({ error: "device_id invalid" }, 400);
-
-  const lic = await getOrCreateLicense(env.DB, deviceId);
+  const deviceId = (url.searchParams.get("device_id") || "").trim();
+  const token = extractBearerOrParamToken(request);
+  const secret = env.SESSION_SECRET || env.ADMIN_SECRET || "";
   const now = Date.now();
-  const active = isLicenseActive(lic, now);
+
+  let acc = null;
+  let revoked = false;
+
+  if (token) {
+    const verified = await verifySessionToken(secret, token);
+    if (verified) {
+      acc = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(verified.accountId).first();
+      if (acc && verified.deviceId) {
+        const dev = await env.DB
+          .prepare("SELECT session_jti FROM account_devices WHERE account_id = ? AND device_id = ?")
+          .bind(acc.id, verified.deviceId)
+          .first();
+        if (!dev || (verified.sessionJti && dev.session_jti !== verified.sessionJti)) {
+          revoked = true;
+        }
+      }
+    }
+  }
+
+  if (revoked) {
+    return jsonResponse({
+      licensed: false,
+      locked: true,
+      revoked: true,
+      status: "device_revoked",
+      server_time: now,
+      pay_url: `${url.origin}/pay`,
+    });
+  }
+
+  if (!acc) {
+    if (deviceId.length < 8) return jsonResponse({ error: "device_id sau session_token necesar" }, 400);
+    const created = await createOrGetDeviceAccount(env.DB, deviceId);
+    acc = created.account;
+  }
+
+  const st = computeAccountStatus(acc, now);
+  const accPub = buildPublicAccountObj(acc, url.origin, now);
+
   return jsonResponse({
-    licensed: active,
-    locked: !active,
-    status: lic.status === "banned" ? "banned" : active ? lic.status : "expired",
-    pairing_code: lic.pairing_code,
-    expires_at: Number(lic.expires_at),
-    days_left: computeDaysLeft(lic.expires_at, now),
+    ...accPub,
+    licensed: st.playable,
+    locked: !st.playable,
+    pairing_code: acc.account_code,
     server_time: now,
-    price_ron: PLAN_PRICE_RON,
-    price_eur: env.PAYPAL_PRICE_EUR || DEFAULT_PRICE_EUR,
-    plan_days: PLAN_DAYS,
-    pay_url: `${url.origin}/pay.html?code=${encodeURIComponent(lic.pairing_code)}`,
+    price_ron: PLANS.family.priceRon,
+    price_eur: PLANS.family.priceEur,
   });
 }

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>Flo Lite TV 5.0 • Asociere Televizor</title>
+  <style>
+    :root { --bg:#080d18; --card:#10192b; --border:#233554; --cyan:#00e5ff; --green:#22c55e; --red:#ef4444; --text:#f8fafc; --muted:#94a3b8; }
+    * { box-sizing:border-box; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+    body { margin:0; min-height:100dvh; background:radial-gradient(circle at top,#132342 0%,var(--bg) 70%); color:var(--text); display:flex; justify-content:center; align-items:center; padding:20px 14px; }
+    .wrap { width:100%; max-width:420px; display:flex; flex-direction:column; gap:14px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:20px; box-shadow:0 12px 32px rgba(0,0,0,0.45); }
+    h1 { margin:0 0 6px; font-size:22px; text-align:center; }
+    h1 span { color:var(--cyan); }
+    p.sub { margin:0 0 14px; font-size:13px; color:var(--muted); text-align:center; line-height:1.45; }
+    label { display:block; font-size:12px; color:var(--muted); margin-bottom:6px; margin-top:10px; }
+    input { width:100%; background:var(--bg); border:1px solid var(--border); color:#fff; padding:12px 14px; border-radius:10px; font-size:15px; }
+    input:focus { outline:none; border-color:var(--cyan); }
+    input.code-inp { text-align:center; font-size:24px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--cyan); }
+    .btn { width:100%; border:none; border-radius:12px; padding:13px; font-size:15px; font-weight:700; cursor:pointer; background:var(--cyan); color:#04121f; margin-top:14px; }
+    .btn-sec { background:rgba(255,255,255,0.08); color:#fff; border:1px solid var(--border); margin-top:8px; }
+    .banner { padding:11px 13px; border-radius:10px; font-size:13px; line-height:1.45; display:none; }
+    .banner.ok { display:block; background:rgba(34,197,94,0.16); border:1px solid rgba(34,197,94,0.45); color:#bbf7d0; }
+    .banner.err { display:block; background:rgba(239,68,68,0.16); border:1px solid rgba(239,68,68,0.45); color:#fecaca; }
+    .banner.info { display:block; background:rgba(0,229,255,0.12); border:1px solid rgba(0,229,255,0.4); color:#cffafe; }
+    .hidden { display:none !important; }
+    .tabs { display:flex; gap:8px; margin-bottom:10px; }
+    .tab { flex:1; padding:9px; border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--muted); font-weight:700; cursor:pointer; }
+    .tab.active { background:rgba(0,229,255,0.15); border-color:var(--cyan); color:var(--cyan); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Flo Lite <span>TV Link</span></h1>
+      <p class="sub">Introdu codul scurt afișat pe ecranul televizorului Android TV (ex: <b>FLO-842</b>) pentru autentificare instantă.</p>
+
+      <div id="link-banner" class="banner"></div>
+
+      <!-- Auth Box (shown if not signed in) -->
+      <div id="auth-box" class="hidden">
+        <div class="tabs">
+          <button id="tab-login" class="tab active" type="button">Am Cont</button>
+          <button id="tab-reg" class="tab" type="button">Cont Nou</button>
+        </div>
+        <label>Email sau Username</label>
+        <input id="auth-ident" type="text" placeholder="ex: ion@gmail.com">
+        <label>PIN numeric (4–6 cifre)</label>
+        <input id="auth-pin" type="password" inputmode="numeric" maxlength="6" placeholder="••••">
+        <button id="btn-auth-submit" class="btn" type="button">Autentificare & Continuare</button>
+      </div>
+
+      <!-- Link TV Box -->
+      <div id="link-box" class="hidden">
+        <div id="logged-user-info" style="font-size:13px;color:#86efac;text-align:center;margin-bottom:10px;"></div>
+        <label style="text-align:center;">Cod Televizor (6 caractere)</label>
+        <input id="tv-code-input" class="code-inp" type="text" maxlength="8" placeholder="FLO-842">
+        <button id="btn-link-submit" class="btn" type="button">📺 Conectează Televizorul Acum</button>
+        <button id="btn-switch-acc" class="btn btn-sec" type="button">Schimbă contul</button>
+      </div>
+    </div>
+    <div style="text-align:center;">
+      <a href="/" style="color:var(--cyan);font-size:13px;text-decoration:none;">← Deschide Playerul Web</a>
+    </div>
+  </div>
+  <script src="/link.js" defer></script>
+</body>
+</html>

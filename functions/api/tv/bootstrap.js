@@ -1,14 +1,16 @@
 import {
-  DEFAULT_PRICE_EUR,
-  PLAN_DAYS,
-  PLAN_PRICE_RON,
-  computeDaysLeft,
-  getOrCreateLicense,
+  DAY_MS,
+  PLANS,
+  computeAccountStatus,
+  createOrGetDeviceAccount,
+  ensureDeviceSlotForAccount,
+  extractBearerOrParamToken,
   handleOptions,
-  isLicenseActive,
   jsonResponse,
-  signSessionToken,
+  signAccountSessionToken,
+  verifySessionToken,
 } from "../_shared.js";
+import { buildPublicAccountObj } from "../auth/register.js";
 
 export async function onRequestOptions() {
   return handleOptions();
@@ -22,34 +24,107 @@ export async function onRequestPost(context) {
 
   try {
     const body = await request.json();
-    const deviceId = body.device_id;
-    const deviceLabel = body.device_label || "Philips Android TV";
-    const lic = await getOrCreateLicense(env.DB, deviceId, deviceLabel);
+    const deviceId = String(body.device_id || "").trim().slice(0, 128);
+    const deviceLabel = String(body.device_label || "Philips Android TV").trim().slice(0, 80);
+    const clientType = String(body.client_type || "").trim().toLowerCase();
+    const incomingToken = extractBearerOrParamToken(request) || String(body.session_token || "").trim();
+
+    if (deviceId.length < 8) {
+      return jsonResponse({ error: "device_id invalid" }, 400);
+    }
+
     const now = Date.now();
-    const active = isLicenseActive(lic, now);
-    const daysLeft = computeDaysLeft(lic.expires_at, now);
-
     const origin = new URL(request.url).origin;
-    const payUrl = `${origin}/pay.html?code=${encodeURIComponent(lic.pairing_code)}`;
+    const secret = env.SESSION_SECRET || env.ADMIN_SECRET || "";
 
-    if (!active) {
+    let acc = null;
+    let dev = null;
+    let revoked = false;
+
+    if (incomingToken) {
+      const verified = await verifySessionToken(secret, incomingToken);
+      if (verified) {
+        acc = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(verified.accountId).first();
+        if (acc) {
+          dev = await env.DB
+            .prepare("SELECT * FROM account_devices WHERE account_id = ? AND device_id = ?")
+            .bind(acc.id, deviceId)
+            .first();
+          if (!dev || (verified.sessionJti && dev.session_jti !== verified.sessionJti)) {
+            // Device was disconnected from account by user on another screen
+            revoked = true;
+          }
+        }
+      }
+    }
+
+    if (revoked) {
       return jsonResponse({
         licensed: false,
         locked: true,
-        status: lic.status === "banned" ? "banned" : "expired",
-        pairing_code: lic.pairing_code,
-        expires_at: Number(lic.expires_at),
-        days_left: 0,
-        server_time: now,
-        price_ron: PLAN_PRICE_RON,
-        price_eur: env.PAYPAL_PRICE_EUR || DEFAULT_PRICE_EUR,
-        plan_days: PLAN_DAYS,
-        pay_url: payUrl,
+        revoked: true,
+        status: "device_revoked",
+        error: "Acest dispozitiv a fost deconectat din cont. Autentifică-te din nou.",
+        pay_url: `${origin}/pay`,
         channels: [],
       });
     }
 
-    // Active / Trial -> load protected stream catalog from D1 into RAM response
+    if (!acc) {
+      const created = await createOrGetDeviceAccount(env.DB, deviceId, deviceLabel, clientType);
+      acc = created.account;
+      dev = created.device;
+    } else if (!dev) {
+      const slot = await ensureDeviceSlotForAccount(env.DB, acc, deviceId, deviceLabel, clientType);
+      if (!slot.ok) {
+        const manageToken = await signAccountSessionToken(secret, {
+          accountId: acc.id,
+          deviceId: "MANAGE",
+          sessionJti: "manage",
+          expiresAt: now + 3600000,
+        });
+        return jsonResponse(
+          {
+            licensed: false,
+            locked: true,
+            error: "DEVICE_LIMIT_REACHED",
+            message: `Ai atins limita de ${slot.maxDevices} dispozitiv(e) active simultan.`,
+            account_code: acc.account_code,
+            plan: acc.plan,
+            max_devices: slot.maxDevices,
+            devices: slot.devices,
+            manage_token: manageToken,
+            channels: [],
+          },
+          409
+        );
+      }
+      dev = slot.device;
+    } else {
+      await env.DB
+        .prepare("UPDATE account_devices SET device_label = ?, last_seen_at = ? WHERE id = ?")
+        .bind(deviceLabel, now, dev.id)
+        .run();
+      await env.DB.prepare("UPDATE accounts SET last_seen_at = ? WHERE id = ?").bind(now, acc.id).run();
+    }
+
+    const st = computeAccountStatus(acc, now);
+    const accPub = buildPublicAccountObj(acc, origin, now);
+
+    if (!st.playable) {
+      return jsonResponse({
+        ...accPub,
+        licensed: false,
+        locked: true,
+        pairing_code: acc.account_code,
+        server_time: now,
+        price_ron: PLANS.family.priceRon,
+        price_eur: PLANS.family.priceEur,
+        plans: PLANS,
+        channels: [],
+      });
+    }
+
     const row = await env.DB.prepare("SELECT payload_json, version FROM stream_catalog WHERE id = 'main'").first();
     let channels = [];
     let catalogVersion = 0;
@@ -62,22 +137,39 @@ export async function onRequestPost(context) {
       }
     }
 
-    const sessionToken = await signSessionToken(env.SESSION_SECRET || env.ADMIN_SECRET || "", lic.id, lic.expires_at);
+    const syncRow = await env.DB
+      .prepare("SELECT favorites_json, vod_progress_json, updated_at FROM cloud_sync WHERE account_id = ?")
+      .bind(acc.id)
+      .first();
+    let favorites = [];
+    let vodProgress = [];
+    try {
+      if (syncRow && syncRow.favorites_json) favorites = JSON.parse(syncRow.favorites_json);
+    } catch {}
+    try {
+      if (syncRow && syncRow.vod_progress_json) vodProgress = JSON.parse(syncRow.vod_progress_json);
+    } catch {}
+
+    const sessionToken = await signAccountSessionToken(secret, {
+      accountId: acc.id,
+      deviceId: dev.device_id,
+      sessionJti: dev.session_jti,
+      expiresAt: now + 30 * DAY_MS,
+    });
 
     return jsonResponse({
+      ...accPub,
       licensed: true,
       locked: false,
-      status: lic.status,
-      pairing_code: lic.pairing_code,
-      expires_at: Number(lic.expires_at),
-      days_left: daysLeft,
+      pairing_code: acc.account_code,
       server_time: now,
-      price_ron: PLAN_PRICE_RON,
-      price_eur: env.PAYPAL_PRICE_EUR || DEFAULT_PRICE_EUR,
-      plan_days: PLAN_DAYS,
-      pay_url: payUrl,
+      price_ron: PLANS.family.priceRon,
+      price_eur: PLANS.family.priceEur,
+      plans: PLANS,
       catalog_version: catalogVersion,
       session_token: sessionToken,
+      favorites,
+      vod_progress: vodProgress,
       channels,
     });
   } catch (err) {

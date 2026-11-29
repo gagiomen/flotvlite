@@ -1,8 +1,8 @@
 import {
   PLAN_DAYS,
-  PLAN_PRICE_RON,
-  creditLicenseFromPayment,
+  creditAccountFromPayment,
   jsonResponse,
+  resolvePlanPricing,
   verifyPayPalWebhook,
 } from "../_shared.js";
 
@@ -28,7 +28,7 @@ export async function onRequestPost(context) {
   }
 
   const resource = eventObj.resource || {};
-  let licenseId = resource.custom_id || "";
+  let customRaw = resource.custom_id || "";
   let txId = resource.id || eventObj.id;
   let cur = "EUR";
   let amt = "";
@@ -38,13 +38,13 @@ export async function onRequestPost(context) {
     amt = `${resource.amount.value} ${cur}`;
   }
 
-  if (!licenseId && Array.isArray(resource.purchase_units) && resource.purchase_units[0]) {
+  if (!customRaw && Array.isArray(resource.purchase_units) && resource.purchase_units[0]) {
     const u = resource.purchase_units[0];
-    licenseId = u.custom_id || "";
+    customRaw = u.custom_id || "";
     const cap = u.payments && u.payments.captures && u.payments.captures[0];
     if (cap) {
       txId = cap.id || txId;
-      licenseId = licenseId || cap.custom_id || "";
+      customRaw = customRaw || cap.custom_id || "";
       if (cap.amount) {
         cur = cap.amount.currency_code || cur;
         amt = `${cap.amount.value} ${cur}`;
@@ -52,17 +52,21 @@ export async function onRequestPost(context) {
     }
   }
 
-  if (!licenseId) {
-    return jsonResponse({ error: "Missing license custom_id in webhook" }, 400);
+  const [accountId, planKey = "family", promoCode = ""] = String(customRaw).split("|");
+  if (!accountId) {
+    return jsonResponse({ error: "Missing custom_id in webhook" }, 400);
   }
 
-  const res = await creditLicenseFromPayment(env.DB, {
-    licenseId,
+  const pricing = resolvePlanPricing(planKey, promoCode);
+  const res = await creditAccountFromPayment(env.DB, {
+    accountId,
     provider: "paypal",
     externalTxId: `PP:${txId}`,
-    amountRon: PLAN_PRICE_RON,
+    planKey: pricing.key,
+    promoCode: pricing.promoCode,
+    amountRon: pricing.priceRon,
     currency: cur,
-    amountCharged: amt,
+    amountCharged: amt || `${pricing.priceEur} EUR`,
     days: PLAN_DAYS,
     note: `Webhook ${eventType} (${txId})`,
   });
@@ -70,6 +74,6 @@ export async function onRequestPost(context) {
   return jsonResponse({
     ok: true,
     already_credited: res.alreadyCredited,
-    license_id: licenseId,
+    account_id: accountId,
   });
 }

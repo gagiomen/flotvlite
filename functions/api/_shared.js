@@ -1,10 +1,71 @@
-// Shared utilities for Flo Lite TV v5.0 Cloudflare Pages Functions + D1
+// Shared utilities for Flo Lite TV 5.0 Commercial Accounts, Cloud Sync & Cloudflare D1
 
-export const TRIAL_DAYS = 7;
+export const TRIAL_HOURS = 48;
+export const TRIAL_MS = 48 * 3600 * 1000;
 export const PLAN_DAYS = 30;
-export const PLAN_PRICE_RON = 6;
-export const DEFAULT_PRICE_EUR = "1.20";
 export const DAY_MS = 86400000;
+
+export const PLANS = {
+  solo: {
+    key: "solo",
+    name: "Solo",
+    maxDevices: 1,
+    priceEur: "1.99",
+    priceRon: 10,
+    days: 30,
+  },
+  family: {
+    key: "family",
+    name: "Family",
+    maxDevices: 3,
+    priceEur: "3.99",
+    priceRon: 20,
+    days: 30,
+  },
+  founding: {
+    key: "founding",
+    name: "Founding Member",
+    maxDevices: 3,
+    priceEur: "2.49",
+    priceRon: 12,
+    days: 30,
+  },
+};
+
+export const PROMO_CODES = {
+  FONDATOR: {
+    code: "FONDATOR",
+    planKey: "founding",
+    priceEur: "2.49",
+    priceRon: 12,
+    maxDevices: 3,
+    label: "Founding Member (2,49 € / lună • 3 dispozitive)",
+  },
+};
+
+export const DEFAULT_PRICE_EUR = PLANS.family.priceEur;
+export const PLAN_PRICE_RON = PLANS.family.priceRon;
+
+export function resolvePlanPricing(planKey, promoCodeRaw = "") {
+  const promo = String(promoCodeRaw || "").trim().toUpperCase();
+  if (promo && PROMO_CODES[promo]) {
+    const pr = PROMO_CODES[promo];
+    return {
+      ...PLANS.founding,
+      promoCode: promo,
+      promoValid: true,
+      promoLabel: pr.label,
+    };
+  }
+  const cleanPlan = String(planKey || "").trim().toLowerCase();
+  const base = PLANS[cleanPlan] || PLANS.family;
+  return {
+    ...base,
+    promoCode: promo || "",
+    promoValid: false,
+    promoLabel: "",
+  };
+}
 
 export function corsHeaders(extra = {}) {
   return {
@@ -48,6 +109,21 @@ export function generateShortCode(prefix = "FL-") {
   return out;
 }
 
+export function generateTvLinkCode() {
+  const digits = new Uint8Array(3);
+  crypto.getRandomValues(digits);
+  const num = Array.from(digits, (b) => String(b % 10)).join("");
+  return `FLO${num}`;
+}
+
+export function formatTvLinkCode(raw) {
+  const clean = String(raw || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (clean.startsWith("FLO") && clean.length === 6) {
+    return `FLO-${clean.slice(3)}`;
+  }
+  return clean;
+}
+
 export function generateVoucherCode() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const bytes = new Uint8Array(8);
@@ -76,92 +152,314 @@ export function isAdminAuthorized(request, env) {
   return constantTimeEqual(candidate, secret);
 }
 
-export async function getOrCreateLicense(db, deviceId, deviceLabel = "Philips Android TV") {
+export function normalizeIdentifier(raw) {
+  return String(raw || "").trim().toLowerCase().slice(0, 80);
+}
+
+export function isValidIdentifier(ident) {
+  return /^[a-z0-9._+-@]{3,80}$/.test(ident);
+}
+
+export function isValidPin(pin) {
+  return /^\d{4,6}$/.test(String(pin || "").trim());
+}
+
+export async function hashPin(pin) {
+  const saltBytes = new Uint8Array(12);
+  crypto.getRandomValues(saltBytes);
+  const saltHex = Array.from(saltBytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const data = new TextEncoder().encode(`${saltHex}:${String(pin).trim()}`);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  const hashHex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  return `${saltHex}:${hashHex}`;
+}
+
+export async function verifyPin(pin, storedHash) {
+  if (!storedHash || !storedHash.includes(":")) return false;
+  const [saltHex, expectedHex] = storedHash.split(":");
+  if (!saltHex || !expectedHex) return false;
+  const data = new TextEncoder().encode(`${saltHex}:${String(pin || "").trim()}`);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  const actualHex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  return constantTimeEqual(actualHex, expectedHex);
+}
+
+export async function nextAccountCode(db) {
+  const cntRow = await db.prepare("SELECT COUNT(*) as c FROM accounts").first();
+  let num = 1001 + Number((cntRow && cntRow.c) || 0);
+  for (let i = 0; i < 20; i++) {
+    const candidate = `FLO${num + i}`;
+    const exists = await db.prepare("SELECT id FROM accounts WHERE account_code = ?").bind(candidate).first();
+    if (!exists) return candidate;
+  }
+  const rnd = 1000 + Math.floor(Math.random() * 89999);
+  return `FLO${rnd}`;
+}
+
+export function normalizeLookupCode(raw) {
+  return String(raw || "").trim().toUpperCase().replace(/^#/, "");
+}
+
+export async function findAccountByAnyCode(db, codeOrDevice) {
+  const raw = String(codeOrDevice || "").trim();
+  if (!raw) return null;
+  const upper = normalizeLookupCode(raw);
+
+  // 1. Account ID directly
+  if (raw.startsWith("acc_")) {
+    const byId = await db.prepare("SELECT * FROM accounts WHERE id = ?").bind(raw).first();
+    if (byId) return byId;
+  }
+  // 2. Account Code (#FLO1024 -> FLO1024)
+  let acc = await db.prepare("SELECT * FROM accounts WHERE account_code = ?").bind(upper).first();
+  if (acc) return acc;
+
+  // 3. Legacy pairing code (FL-XXXX)
+  acc = await db.prepare("SELECT * FROM accounts WHERE legacy_pairing_code = ?").bind(upper).first();
+  if (acc) return acc;
+
+  // 4. Registered device_id in account_devices
+  const dev = await db.prepare("SELECT account_id FROM account_devices WHERE device_id = ?").bind(raw).first();
+  if (dev && dev.account_id) {
+    return await db.prepare("SELECT * FROM accounts WHERE id = ?").bind(dev.account_id).first();
+  }
+  return null;
+}
+
+export function computeAccountStatus(acc, now = Date.now()) {
+  if (!acc) {
+    return { playable: false, effectiveStatus: "expired", msLeft: 0, hoursLeft: 0, minsLeft: 0, daysLeft: 0, trialStarted: false };
+  }
+  if (acc.status === "banned" || acc.status === "suspended") {
+    return { playable: false, effectiveStatus: "banned", msLeft: 0, hoursLeft: 0, minsLeft: 0, daysLeft: 0, trialStarted: Boolean(acc.trial_started_at) };
+  }
+  if (acc.status === "trial_pending" && !acc.trial_started_at) {
+    return {
+      playable: true,
+      effectiveStatus: "trial_pending",
+      msLeft: TRIAL_MS,
+      hoursLeft: TRIAL_HOURS,
+      minsLeft: 0,
+      daysLeft: 2,
+      trialStarted: false,
+    };
+  }
+  const exp = Number(acc.expires_at || 0);
+  const diff = exp - now;
+  if (diff <= 0) {
+    return { playable: false, effectiveStatus: "expired", msLeft: 0, hoursLeft: 0, minsLeft: 0, daysLeft: 0, trialStarted: true };
+  }
+  const hoursLeft = Math.floor(diff / 3600000);
+  const minsLeft = Math.floor((diff % 3600000) / 60000);
+  const daysLeft = Math.ceil(diff / DAY_MS);
+  const effectiveStatus = acc.status === "active" ? "active" : "trial";
+  return { playable: true, effectiveStatus, msLeft: diff, hoursLeft, minsLeft, daysLeft, trialStarted: true };
+}
+
+export async function startTrialIfPending(db, account, now = Date.now()) {
+  if (!account || account.status !== "trial_pending" || account.trial_started_at) {
+    return account;
+  }
+  const expiresAt = now + TRIAL_MS;
+  await db
+    .prepare(
+      "UPDATE accounts SET status = 'trial', trial_started_at = ?, expires_at = ?, updated_at = ? WHERE id = ? AND status = 'trial_pending' AND trial_started_at IS NULL"
+    )
+    .bind(now, expiresAt, now, account.id)
+    .run();
+  return await db.prepare("SELECT * FROM accounts WHERE id = ?").bind(account.id).first();
+}
+
+export async function createOrGetDeviceAccount(db, deviceId, deviceLabel = "Android TV", clientType = "tv") {
   const cleanId = String(deviceId || "").trim().slice(0, 128);
   if (cleanId.length < 8) {
     throw new Error("device_id invalid");
   }
   const now = Date.now();
-  let lic = await db.prepare("SELECT * FROM licenses WHERE device_id = ?").bind(cleanId).first();
-  if (lic) {
-    await db.prepare("UPDATE licenses SET last_seen_at = ? WHERE id = ?").bind(now, lic.id).run();
-    return lic;
+  const existingDev = await db.prepare("SELECT * FROM account_devices WHERE device_id = ?").bind(cleanId).first();
+  if (existingDev) {
+    const acc = await db.prepare("SELECT * FROM accounts WHERE id = ?").bind(existingDev.account_id).first();
+    if (acc) {
+      await db.prepare("UPDATE account_devices SET last_seen_at = ? WHERE id = ?").bind(now, existingDev.id).run();
+      await db.prepare("UPDATE accounts SET last_seen_at = ? WHERE id = ?").bind(now, acc.id).run();
+      return { account: acc, device: existingDev, isNew: false };
+    }
   }
 
-  // First boot -> grant 7-day free trial tied permanently to device_id
-  const userId = randomId("usr");
-  const licId = randomId("lic");
-  const expiresAt = now + TRIAL_DAYS * DAY_MS;
-
-  let pairingCode = generateShortCode("FL-");
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const exists = await db.prepare("SELECT id FROM licenses WHERE pairing_code = ?").bind(pairingCode).first();
-    if (!exists) break;
-    pairingCode = generateShortCode("FL-");
+  // Create a fresh guest/auto-provisioned 48h trial_pending account (trial clock starts only on first Play!)
+  const accId = randomId("acc");
+  const devRowId = randomId("dev");
+  const accCode = await nextAccountCode(db);
+  const jti = randomId("jti");
+  let pairCode = generateShortCode("FL-");
+  for (let i = 0; i < 5; i++) {
+    const dup = await db.prepare("SELECT id FROM accounts WHERE legacy_pairing_code = ?").bind(pairCode).first();
+    if (!dup) break;
+    pairCode = generateShortCode("FL-");
   }
+
+  const label = String(deviceLabel || "Dispozitiv").trim().slice(0, 80);
+  const ctype = ["web", "tv", "mobile"].includes(clientType) ? clientType : cleanId.startsWith("WEB-") ? "web" : cleanId.startsWith("MOB-") ? "mobile" : "tv";
 
   await db
-    .prepare("INSERT INTO users (id, label, role, created_at) VALUES (?, ?, 'customer', ?)")
-    .bind(userId, String(deviceLabel || "Android TV").slice(0, 80), now)
+    .prepare(
+      "INSERT INTO accounts (id, account_code, identifier, pin_hash, plan, max_devices, status, trial_started_at, expires_at, legacy_pairing_code, last_seen_at, created_at, updated_at) VALUES (?, ?, NULL, NULL, 'trial', 3, 'trial_pending', NULL, NULL, ?, ?, ?, ?)"
+    )
+    .bind(accId, accCode, pairCode, now, now, now)
     .run();
 
   await db
     .prepare(
-      "INSERT INTO licenses (id, user_id, device_id, pairing_code, status, trial_used, plan_days, expires_at, last_seen_at, created_at) VALUES (?, ?, ?, ?, 'trial', 1, ?, ?, ?, ?)"
+      "INSERT INTO account_devices (id, account_id, device_id, device_label, client_type, session_jti, last_seen_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
     )
-    .bind(licId, userId, cleanId, pairingCode, TRIAL_DAYS, expiresAt, now, now)
+    .bind(devRowId, accId, cleanId, label, ctype, jti, now, now)
     .run();
 
-  return await db.prepare("SELECT * FROM licenses WHERE id = ?").bind(licId).first();
-}
-
-export function isLicenseActive(lic, now = Date.now()) {
-  if (!lic) return false;
-  if (lic.status === "banned" || lic.status === "suspended") return false;
-  return Number(lic.expires_at) >= now;
-}
-
-export function computeDaysLeft(expiresAt, now = Date.now()) {
-  const diff = Number(expiresAt) - now;
-  if (diff <= 0) return 0;
-  return Math.ceil(diff / DAY_MS);
-}
-
-export async function extendLicenseDays(db, licenseId, days, now = Date.now()) {
-  const lic = await db.prepare("SELECT * FROM licenses WHERE id = ?").bind(licenseId).first();
-  if (!lic) throw new Error("License not found");
-  const base = Math.max(now, Number(lic.expires_at) || 0);
-  const newExpires = base + Number(days) * DAY_MS;
   await db
-    .prepare("UPDATE licenses SET expires_at = ?, status = 'active', plan_days = ?, last_seen_at = ? WHERE id = ?")
-    .bind(newExpires, Number(days), now, licenseId)
+    .prepare("INSERT OR IGNORE INTO cloud_sync (account_id, favorites_json, vod_progress_json, updated_at) VALUES (?, '[]', '[]', ?)")
+    .bind(accId, now)
     .run();
-  return await db.prepare("SELECT * FROM licenses WHERE id = ?").bind(licenseId).first();
+
+  const acc = await db.prepare("SELECT * FROM accounts WHERE id = ?").bind(accId).first();
+  const dev = await db.prepare("SELECT * FROM account_devices WHERE id = ?").bind(devRowId).first();
+  return { account: acc, device: dev, isNew: true };
 }
 
-export async function creditLicenseFromPayment(
+export async function ensureDeviceSlotForAccount(db, account, deviceId, deviceLabel = "Dispozitiv", clientType = "web") {
+  const cleanId = String(deviceId || "").trim().slice(0, 128);
+  if (cleanId.length < 8) {
+    throw new Error("device_id invalid");
+  }
+  const now = Date.now();
+  const label = String(deviceLabel || "Dispozitiv").trim().slice(0, 80);
+  const ctype = ["web", "tv", "mobile"].includes(clientType) ? clientType : cleanId.startsWith("WEB-") ? "web" : cleanId.startsWith("MOB-") ? "mobile" : "tv";
+
+  const currentForAccount = await db
+    .prepare("SELECT * FROM account_devices WHERE account_id = ? ORDER BY last_seen_at DESC")
+    .bind(account.id)
+    .all();
+  const list = currentForAccount.results || [];
+  const existing = list.find((d) => d.device_id === cleanId);
+  if (existing) {
+    await db
+      .prepare("UPDATE account_devices SET device_label = ?, client_type = ?, last_seen_at = ? WHERE id = ?")
+      .bind(label, ctype, now, existing.id)
+      .run();
+    return { ok: true, device: existing, devicesCount: list.length };
+  }
+
+  const maxDev = Math.max(1, Number(account.max_devices || 1));
+  if (list.length >= maxDev) {
+    return {
+      ok: false,
+      errorCode: "DEVICE_LIMIT_REACHED",
+      maxDevices: maxDev,
+      devices: list.map((d) => ({
+        device_id: d.device_id,
+        device_label: d.device_label,
+        client_type: d.client_type,
+        last_seen_at: Number(d.last_seen_at),
+      })),
+    };
+  }
+
+  // If device_id was bound to an old guest/other account, move it to this account cleanly
+  await db.prepare("DELETE FROM account_devices WHERE device_id = ?").bind(cleanId).run();
+
+  const devRowId = randomId("dev");
+  const jti = randomId("jti");
+  await db
+    .prepare(
+      "INSERT INTO account_devices (id, account_id, device_id, device_label, client_type, session_jti, last_seen_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    )
+    .bind(devRowId, account.id, cleanId, label, ctype, jti, now, now)
+    .run();
+  await db.prepare("UPDATE accounts SET last_seen_at = ?, updated_at = ? WHERE id = ?").bind(now, now, account.id).run();
+  const dev = await db.prepare("SELECT * FROM account_devices WHERE id = ?").bind(devRowId).first();
+  return { ok: true, device: dev, devicesCount: list.length + 1 };
+}
+
+export async function extendAccountPlan(db, accountId, { planKey = "family", days = PLAN_DAYS, promoCode = "", now = Date.now() } = {}) {
+  const acc = await db.prepare("SELECT * FROM accounts WHERE id = ?").bind(accountId).first();
+  if (!acc) throw new Error("Cont negăsit");
+  const pricing = resolvePlanPricing(planKey, promoCode);
+  const base = acc.status === "active" ? Math.max(now, Number(acc.expires_at || 0)) : Math.max(now, Number(acc.expires_at || 0));
+  const newExpires = (acc.status === "trial_pending" ? now : base) + Number(days || pricing.days) * DAY_MS;
+
+  await db
+    .prepare(
+      "UPDATE accounts SET plan = ?, max_devices = ?, status = 'active', expires_at = ?, promo_code = COALESCE(NULLIF(?, ''), promo_code), updated_at = ? WHERE id = ?"
+    )
+    .bind(pricing.key, pricing.maxDevices, newExpires, pricing.promoValid ? pricing.promoCode : "", now, accountId)
+    .run();
+
+  return await db.prepare("SELECT * FROM accounts WHERE id = ?").bind(accountId).first();
+}
+
+export async function creditAccountFromPayment(
   db,
-  { licenseId, provider, externalTxId, amountRon, currency, amountCharged, days = PLAN_DAYS, note = "" }
+  { accountId, provider, externalTxId, planKey = "family", promoCode = "", amountRon, currency, amountCharged, days = PLAN_DAYS, note = "" }
 ) {
   const now = Date.now();
   if (externalTxId) {
     const existing = await db.prepare("SELECT id, status FROM payments WHERE external_tx_id = ?").bind(externalTxId).first();
     if (existing && existing.status === "completed") {
-      const lic = await db.prepare("SELECT * FROM licenses WHERE id = ?").bind(licenseId).first();
-      return { alreadyCredited: true, license: lic };
+      const acc = await db.prepare("SELECT * FROM accounts WHERE id = ?").bind(accountId).first();
+      return { alreadyCredited: true, account: acc };
     }
   }
-
+  const pricing = resolvePlanPricing(planKey, promoCode);
   const payId = randomId("pay");
   await db
     .prepare(
-      "INSERT INTO payments (id, license_id, provider, external_tx_id, amount_ron, currency, amount_charged, status, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?)"
+      "INSERT INTO payments (id, account_id, license_id, provider, external_tx_id, plan, promo_code, amount_ron, currency, amount_charged, status, pending_verification, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', 0, ?, ?)"
     )
-    .bind(payId, licenseId, provider, externalTxId || payId, amountRon, currency, String(amountCharged || ""), note, now)
+    .bind(
+      payId,
+      accountId,
+      accountId,
+      provider,
+      externalTxId || payId,
+      pricing.key,
+      pricing.promoValid ? pricing.promoCode : null,
+      Number(amountRon || pricing.priceRon),
+      currency || "EUR",
+      String(amountCharged || `${pricing.priceEur} EUR`),
+      note,
+      now
+    )
     .run();
 
-  const updated = await extendLicenseDays(db, licenseId, days, now);
-  return { alreadyCredited: false, license: updated, paymentId: payId };
+  const updated = await extendAccountPlan(db, accountId, {
+    planKey: pricing.key,
+    days,
+    promoCode,
+    now,
+  });
+  return { alreadyCredited: false, account: updated, paymentId: payId };
+}
+
+export async function sendTelegramNotification(env, htmlMessage) {
+  const token = (env && env.TELEGRAM_BOT_TOKEN) || "";
+  const chatId = (env && env.TELEGRAM_CHAT_ID) || "";
+  if (!token || !chatId) {
+    return { sent: false, reason: "missing_telegram_config" };
+  }
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: htmlMessage,
+        parse_mode: "HTML",
+        disable_web_page_preview: true,
+      }),
+    });
+    return { sent: res.ok, status: res.status };
+  } catch (e) {
+    return { sent: false, reason: e.message || "fetch_failed" };
+  }
 }
 
 export function getPayPalBaseUrl(env) {
@@ -220,9 +518,7 @@ export async function verifyPayPalWebhook(env, request, eventObj) {
   return result.verification_status === "SUCCESS";
 }
 
-export async function signSessionToken(secret, licenseId, expiresAt) {
-  if (!secret) return "";
-  const msg = `${licenseId}.${expiresAt}`;
+async function signRawHmac(secret, msg) {
   const key = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(secret),
@@ -231,22 +527,85 @@ export async function signSessionToken(secret, licenseId, expiresAt) {
     ["sign"]
   );
   const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(msg));
-  const b64 = btoa(String.fromCharCode(...new Uint8Array(sig)));
-  return `${msg}.${b64}`;
+  return btoa(String.fromCharCode(...new Uint8Array(sig)));
+}
+
+export async function signAccountSessionToken(secret, { accountId, deviceId = "", sessionJti = "", expiresAt }) {
+  if (!secret || !accountId) return "";
+  const exp = Number(expiresAt || Date.now() + 7 * DAY_MS);
+  const msg = `${accountId}.${deviceId}.${sessionJti}.${exp}`;
+  const sig = await signRawHmac(secret, msg);
+  return `${msg}.${sig}`;
+}
+
+// Keep backward-compatible helper name for callers
+export async function signSessionToken(secret, accountId, expiresAt) {
+  return signAccountSessionToken(secret, { accountId, deviceId: "", sessionJti: "", expiresAt });
 }
 
 export async function verifySessionToken(secret, token) {
   if (!secret || !token) return null;
   const parts = String(token).split(".");
-  if (parts.length !== 3) return null;
-  const [licenseId, expStr, sigB64] = parts;
-  const expiresAt = Number(expStr);
-  if (!licenseId || licenseId.length < 6 || !Number.isFinite(expiresAt) || expiresAt < Date.now()) {
-    return null;
+  if (parts.length === 5) {
+    const [accountId, deviceId, sessionJti, expStr, _sig] = parts;
+    const expiresAt = Number(expStr);
+    if (!accountId || !Number.isFinite(expiresAt) || expiresAt < Date.now()) return null;
+    const expected = await signAccountSessionToken(secret, { accountId, deviceId, sessionJti, expiresAt: expStr });
+    if (!constantTimeEqual(String(token), expected)) return null;
+    return { accountId, licenseId: accountId, deviceId, sessionJti, expiresAt };
   }
-  const expected = await signSessionToken(secret, licenseId, expStr);
-  if (!constantTimeEqual(String(token), expected)) return null;
-  return { licenseId, expiresAt };
+  if (parts.length === 3) {
+    const [licenseId, expStr, _sig] = parts;
+    const expiresAt = Number(expStr);
+    if (!licenseId || licenseId.length < 6 || !Number.isFinite(expiresAt) || expiresAt < Date.now()) return null;
+    const msg = `${licenseId}.${expStr}`;
+    const expected = `${msg}.${await signRawHmac(secret, msg)}`;
+    if (!constantTimeEqual(String(token), expected)) return null;
+    return { accountId: licenseId, licenseId, deviceId: "", sessionJti: "", expiresAt };
+  }
+  return null;
+}
+
+export async function verifyActiveSessionWithDb(env, token) {
+  const secret = env.SESSION_SECRET || env.ADMIN_SECRET || "";
+  const verified = await verifySessionToken(secret, token);
+  if (!verified) return null;
+  if (!env.DB) return verified;
+
+  const acc = await dbGetAccountSafe(env.DB, verified.accountId);
+  if (!acc) return null;
+  const st = computeAccountStatus(acc, Date.now());
+  if (!st.playable) return null;
+
+  if (verified.deviceId && verified.sessionJti) {
+    const dev = await env.DB
+      .prepare("SELECT session_jti FROM account_devices WHERE account_id = ? AND device_id = ?")
+      .bind(acc.id, verified.deviceId)
+      .first();
+    if (!dev || dev.session_jti !== verified.sessionJti) {
+      return null;
+    }
+  }
+  return { ...verified, account: acc, statusInfo: st };
+}
+
+async function dbGetAccountSafe(db, id) {
+  let acc = await db.prepare("SELECT * FROM accounts WHERE id = ?").bind(id).first();
+  if (!acc) {
+    // Fallback if token came from legacy license id before reboot
+    const lic = await db.prepare("SELECT pairing_code FROM licenses WHERE id = ?").bind(id).first();
+    if (lic && lic.pairing_code) {
+      acc = await db.prepare("SELECT * FROM accounts WHERE legacy_pairing_code = ?").bind(lic.pairing_code).first();
+    }
+  }
+  return acc;
+}
+
+export function extractBearerOrParamToken(request) {
+  const auth = request.headers.get("Authorization") || "";
+  if (auth.startsWith("Bearer ")) return auth.slice(7).trim();
+  const url = new URL(request.url);
+  return (url.searchParams.get("st") || "").trim();
 }
 
 export function isSafeExternalMediaUrl(rawUrl) {

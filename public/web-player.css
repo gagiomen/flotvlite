@@ -2719,3 +2719,50 @@ body {
   .web-qr-box { margin: 0 auto; }
   .web-gate-actions { justify-content: center; }
 }
+.web-auth-panel {
+  background: #0b111e;
+  border: 1px solid #243554;
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.web-auth-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.web-auth-tab {
+  background: #131d31; color: #94a3b8; border: 1px solid #243554;
+  padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.web-auth-tab.active { background: rgba(0, 229, 255, 0.16); color: #00e5ff; border-color: #00e5ff; }
+.web-auth-form { display: flex; gap: 8px; flex-wrap: wrap; }
+.web-auth-form input {
+  flex: 1; min-width: 140px; background: #131d31; border: 1px solid #243554;
+  color: #fff; padding: 9px 11px; border-radius: 8px; font-size: 13px;
+}
+.web-auth-logged {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  font-size: 13px; color: #86efac;
+}
+.web-devices-list { display: flex; flex-direction: column; gap: 8px; max-height: 210px; overflow-y: auto; }
+.web-dev-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  background: #131d31; border: 1px solid #243554; border-radius: 10px; padding: 9px 12px; font-size: 13px;
+}
+.web-dev-btn-kick {
+  background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.5);
+  border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.vod-continue-section {
+  background: rgba(16, 25, 43, 0.85);
+  border: 1px solid #243554;
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+.vod-continue-title { font-size: 13px; font-weight: 800; color: #00e5ff; margin-bottom: 10px; }
+.vod-continue-list { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+.vod-continue-card {
+  min-width: 210px; max-width: 230px; background: #0b111e; border: 1px solid #243554;
+  border-radius: 10px; padding: 9px 11px; cursor: pointer; flex-shrink: 0;
+}
+.vod-continue-card:hover { border-color: #00e5ff; }
+.vod-continue-bar { height: 3px; background: #1e293b; border-radius: 2px; margin-top: 6px; overflow: hidden; }
+.vod-continue-bar > div { height: 100%; background: #00e5ff; }

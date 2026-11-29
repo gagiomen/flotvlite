@@ -1,11 +1,13 @@
 import {
-  PLAN_PRICE_RON,
-  computeDaysLeft,
-  creditLicenseFromPayment,
-  getOrCreateLicense,
+  computeAccountStatus,
+  createOrGetDeviceAccount,
+  creditAccountFromPayment,
+  extractBearerOrParamToken,
+  findAccountByAnyCode,
   handleOptions,
-  isLicenseActive,
   jsonResponse,
+  resolvePlanPricing,
+  verifySessionToken,
 } from "../_shared.js";
 
 export async function onRequestOptions() {
@@ -19,21 +21,31 @@ export async function onRequestPost(context) {
   try {
     const body = await request.json();
     const deviceId = String(body.device_id || "").trim();
-    const pairingCode = String(body.pairing_code || "").trim().toUpperCase();
+    const lookupCode = String(body.account_code || body.pairing_code || "").trim();
     const voucherCode = String(body.code || "").trim().toUpperCase();
+    const token = extractBearerOrParamToken(request) || String(body.session_token || "").trim();
+    const secret = env.SESSION_SECRET || env.ADMIN_SECRET || "";
 
     if (!voucherCode || voucherCode.length < 4) {
       return jsonResponse({ error: "Cod de activare invalid" }, 400);
     }
 
-    let lic = null;
-    if (deviceId.length >= 8) {
-      lic = await getOrCreateLicense(env.DB, deviceId);
-    } else if (pairingCode) {
-      lic = await env.DB.prepare("SELECT * FROM licenses WHERE pairing_code = ?").bind(pairingCode).first();
+    let acc = null;
+    if (token) {
+      const verified = await verifySessionToken(secret, token);
+      if (verified) {
+        acc = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(verified.accountId).first();
+      }
     }
-    if (!lic) {
-      return jsonResponse({ error: "Dispozitiv / cod TV negăsit" }, 404);
+    if (!acc && lookupCode) {
+      acc = await findAccountByAnyCode(env.DB, lookupCode);
+    }
+    if (!acc && deviceId.length >= 8) {
+      const created = await createOrGetDeviceAccount(env.DB, deviceId);
+      acc = created.account;
+    }
+    if (!acc) {
+      return jsonResponse({ error: "Cont sau dispozitiv negăsit" }, 404);
     }
 
     const voucher = await env.DB.prepare("SELECT * FROM activation_codes WHERE code = ?").bind(voucherCode).first();
@@ -45,34 +57,38 @@ export async function onRequestPost(context) {
     }
 
     const now = Date.now();
-    // Atomic claim to prevent double redemption
     const claimRes = await env.DB
-      .prepare("UPDATE activation_codes SET status = 'used', used_by_license_id = ?, used_at = ? WHERE code = ? AND status = 'unused'")
-      .bind(lic.id, now, voucherCode)
+      .prepare("UPDATE activation_codes SET status = 'used', used_by_account_id = ?, used_by_license_id = ?, used_at = ? WHERE code = ? AND status = 'unused'")
+      .bind(acc.id, acc.id, now, voucherCode)
       .run();
 
     if (!claimRes.meta || claimRes.meta.changes === 0) {
       return jsonResponse({ error: "Codul a fost deja revendicat" }, 409);
     }
 
-    const res = await creditLicenseFromPayment(env.DB, {
-      licenseId: lic.id,
+    const pricing = resolvePlanPricing(voucher.plan || "family", "");
+    const res = await creditAccountFromPayment(env.DB, {
+      accountId: acc.id,
       provider: "voucher",
       externalTxId: `VOUCHER:${voucherCode}`,
-      amountRon: PLAN_PRICE_RON,
-      currency: "RON",
-      amountCharged: `${PLAN_PRICE_RON} RON`,
+      planKey: pricing.key,
+      amountRon: pricing.priceRon,
+      currency: "EUR",
+      amountCharged: `${pricing.priceEur} EUR (Voucher)`,
       days: Number(voucher.days || 30),
-      note: `Activare prin cod ${voucherCode}`,
+      note: `Activare prin cod ${voucherCode} (${pricing.name})`,
     });
 
-    const active = isLicenseActive(res.license, now);
+    const st = computeAccountStatus(res.account, now);
     return jsonResponse({
       ok: true,
-      licensed: active,
+      licensed: st.playable,
+      account_code: res.account.account_code,
+      plan: res.account.plan,
       days_added: Number(voucher.days || 30),
-      expires_at: Number(res.license.expires_at),
-      days_left: computeDaysLeft(res.license.expires_at, now),
+      expires_at: Number(res.account.expires_at),
+      days_left: st.daysLeft,
+      hours_left: st.hoursLeft,
     });
   } catch (err) {
     return jsonResponse({ error: err.message || "Redeem failed" }, 400);
