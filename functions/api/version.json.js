@@ -1,4 +1,4 @@
-import { handleOptions, jsonResponse } from "../_shared.js";
+import { handleOptions, jsonResponse } from "./_shared.js";
 
 export async function onRequestOptions() {
   return handleOptions();
