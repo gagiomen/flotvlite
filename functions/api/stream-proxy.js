@@ -59,9 +59,24 @@ export async function onRequest(context) {
       effectiveUrl = `${parsedTarget.protocol}//${sslipHost}${parsedTarget.port ? ":" + parsedTarget.port : ""}${parsedTarget.pathname}${parsedTarget.search}`;
     }
 
+    const urlLower = effectiveUrl.toLowerCase();
+    const isLikelyVideoOrPlaylist =
+      urlLower.includes(".m3u8") ||
+      urlLower.includes(".mpd") ||
+      urlLower.includes(".ts") ||
+      urlLower.includes(".m4s") ||
+      urlLower.includes(".mp4") ||
+      urlLower.includes("/play/") ||
+      urlLower.includes("hbbtv") ||
+      urlLower.includes("live_fullhd");
     const isAudioLike =
-      !effectiveUrl.includes(".m3u8") &&
-      (effectiveUrl.includes(".mp3") || effectiveUrl.includes(".aac") || effectiveUrl.includes("listen") || /:\d{4}/.test(effectiveUrl));
+      !isLikelyVideoOrPlaylist &&
+      (urlLower.includes(".mp3") ||
+        urlLower.includes(".aac") ||
+        urlLower.includes(".ogg") ||
+        urlLower.includes("listen") ||
+        urlLower.includes("radio") ||
+        /:(8000|8010|8020|8443|9000)\b/.test(urlLower));
 
     const upstreamHeaders = new Headers();
     upstreamHeaders.set(
@@ -72,12 +87,15 @@ export async function onRequest(context) {
     );
     if (referer && isSafeExternalMediaUrl(referer)) {
       upstreamHeaders.set("Referer", referer);
+      try {
+        upstreamHeaders.set("Origin", new URL(referer).origin);
+      } catch (_) {}
     }
     upstreamHeaders.set("Accept", "*/*");
     const range = request.headers.get("range");
     if (range) upstreamHeaders.set("range", range);
 
-    const isStaticSegment = effectiveUrl.includes(".ts") || effectiveUrl.includes(".m4s") || effectiveUrl.includes(".mp4");
+    const isStaticSegment = urlLower.includes(".ts") || urlLower.includes(".m4s") || urlLower.includes(".mp4");
     const upstreamRes = await fetch(effectiveUrl, {
       method: request.method,
       headers: upstreamHeaders,
@@ -85,8 +103,9 @@ export async function onRequest(context) {
       ...(isStaticSegment ? { cf: { cacheEverything: true, cacheTtl: 60 } } : {}),
     });
 
-    const contentType = upstreamRes.headers.get("content-type") || "";
-    const isPlaylist = effectiveUrl.includes(".m3u8") || contentType.includes("mpegurl");
+    const contentType = (upstreamRes.headers.get("content-type") || "").toLowerCase();
+    const isPlaylist = urlLower.includes(".m3u8") || contentType.includes("mpegurl");
+    const isDash = urlLower.includes(".mpd") || contentType.includes("dash+xml");
     const baseTargetUrl = upstreamRes.url || effectiveUrl;
     const origin = url.origin;
     const stEnc = encodeURIComponent(sessionToken);
@@ -131,10 +150,11 @@ export async function onRequest(context) {
     const resHeaders = new Headers(proxyHeaders());
     const upstreamType = upstreamRes.headers.get("content-type");
     if (upstreamType) resHeaders.set("Content-Type", upstreamType);
-    else if (targetUrl.includes(".ts")) resHeaders.set("Content-Type", "video/MP2T");
-    else if (targetUrl.includes(".m4s") || targetUrl.includes(".mp4")) resHeaders.set("Content-Type", "video/mp4");
-    else if (targetUrl.includes(".aac")) resHeaders.set("Content-Type", "audio/aac");
-    else if (targetUrl.includes(".mp3") || targetUrl.includes("stream") || targetUrl.includes("listen") || targetUrl.includes(":8")) {
+    else if (isDash) resHeaders.set("Content-Type", "application/dash+xml");
+    else if (urlLower.includes(".ts") || urlLower.includes("/play/") || urlLower.includes("live_fullhd")) resHeaders.set("Content-Type", "video/MP2T");
+    else if (urlLower.includes(".m4s") || urlLower.includes(".mp4")) resHeaders.set("Content-Type", "video/mp4");
+    else if (urlLower.includes(".aac")) resHeaders.set("Content-Type", "audio/aac");
+    else if (isAudioLike) {
       resHeaders.set("Content-Type", "audio/mpeg");
     }
     for (const h of ["content-length", "content-range", "accept-ranges"]) {

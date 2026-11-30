@@ -573,8 +573,12 @@ const state = {
   isStatsVisible: false,
   statsInterval: null,
   aspectToastTimeout: null,
+  shaka: null,
+  shakaWatchdog: null,
   hls: null,
   mpegts: null,
+  playSeq: 0,
+  activeEngineName: '',
   osdTimeout: null,
   numBuffer: '',
   numBufferTimeout: null,
@@ -681,6 +685,7 @@ const dom = {
   btnFullscreen: document.getElementById('btn-fullscreen'),
   btnPip: document.getElementById('btn-pip'),
   btnServer: document.getElementById('btn-server'),
+  btnQuality: document.getElementById('btn-quality'),
   btnAudioTrack: document.getElementById('btn-audio-track'),
   btnSubtitles: document.getElementById('btn-subtitles'),
   trackPickerMenu: document.getElementById('track-picker-menu'),
@@ -1122,15 +1127,22 @@ function filterAndRenderChannels() {
   });
 }
 
-// Direct CORS-capable official CDNs (when no custom Referer is required)
+// Direct CORS-capable official CDNs verified for https://flotvlite.pages.dev (when no custom Referer is required)
 function isCorsDirectCdn(rawUrl) {
   if (!rawUrl || !rawUrl.startsWith('https://')) return false;
-  return /\/\/([^/]+\.)?(antenaplay\.ro|broadcasting\.ro|cmero-ott-live\.ssl\.cdn\.cra\.cz|lg\.mncdn\.com|kanald\.ro|rcs-rds\.ro|digi24\.ro|trm\.md|a7tvlive\.ro|senstv\.ro|livemetropolatv\.ro|tvboom\.ro|streamlock\.net|enhanced\.live|lotus\.stingray\.com|dash4\.antik\.sk|akamaized\.net|cloudfront\.net|wurl\.com|cinerama\.uz|privesc\.eu|realitatea\.net|romaniatv\.net|streamnet\.ro|streamnet\.pro|jstre\.am|dai\.google\.com|streamw\.m\.ro|streams\.radiozum\.md|moldovatv\.ro|3qsdn\.com|tvimpact\.live|telekom\.ro)\b/i.test(rawUrl);
+  if (/\/\/(live3ro\.antenaplay\.ro|tvr-3\.lg\.mncdn\.com|tvr-cultural\.lg\.mncdn\.com)\b/i.test(rawUrl)) return false;
+  return /\/\/([^/]+\.)?(antenaplay\.ro|broadcasting\.ro|cmero-ott-live\.ssl\.cdn\.cra\.cz|lg\.mncdn\.com|trm\.md|livemetropolatv\.ro|lotus\.stingray\.com|netstreaming\.eu|akamaized\.net|cloudfront\.net|wurl\.com|privesc\.eu|dai\.google\.com|streams\.radiozum\.md|moldovatv\.ro)\b/i.test(rawUrl);
+}
+
+function isDirectAntenaPlayNoRef(rawUrl, s) {
+  if (!rawUrl || !/\/\/[^/]+\.antenaplay\.ro\b/i.test(rawUrl)) return false;
+  const hdrs = (s && s.headers) || {};
+  return !(hdrs.Referer || hdrs['http-referrer']);
 }
 
 function isCanaleTvBlockedOnCf(rawUrl) {
   if (!rawUrl) return false;
-  return /\.(shop|cfd|pw|space)\//i.test(rawUrl);
+  return /(\.(shop|cfd|pw|space)\/|\bcool-itv\.com\b|\bcool-tv\.net\b)/i.test(rawUrl);
 }
 
 function getWebStreamTier(s) {
@@ -1139,12 +1151,16 @@ function getWebStreamTier(s) {
   const hdrs = (s && s.headers && Object.keys(s.headers).length > 0) ? s.headers : {};
   const hasRef = Boolean(hdrs.Referer || hdrs['http-referrer']);
   if (!hasRef && isCorsDirectCdn(u)) return 1; // Instant 0ms browser CORS
-  if (/dokagents\.site/i.test(u)) return 4;
-  if (isCanaleTvBlockedOnCf(u)) return 3;
-  return 2; // Fast /api/stream-proxy (e.g. CME HbbTV, 91.235.x.x, etc.)
+  if (/dokagents\.site/i.test(u)) return 2.5; // Fast TVRon mirror (~0.5s via /api/stream-proxy)
+  if (isCanaleTvBlockedOnCf(u)) return 3; // CoolTV domains via external referer relay
+  return 2; // Fast /api/stream-proxy (~0.1-0.4s: TVR3, Digi24, KanalD, Realitatea CDN, HbbTV, 91.235.*)
 }
 
-function destroyActivePlayers() {
+async function destroyActivePlayers() {
+  if (state.shakaWatchdog) {
+    clearTimeout(state.shakaWatchdog);
+    state.shakaWatchdog = null;
+  }
   if (state.mpegtsWatchdog) {
     clearTimeout(state.mpegtsWatchdog);
     state.mpegtsWatchdog = null;
@@ -1152,6 +1168,15 @@ function destroyActivePlayers() {
   if (dom.video) {
     dom.video.onplaying = null;
     dom.video.onwaiting = null;
+    dom.video.onloadedmetadata = null;
+    dom.video.onloadeddata = null;
+    dom.video.oncanplay = null;
+    dom.video.onerror = null;
+  }
+  if (state.shaka) {
+    const oldShaka = state.shaka;
+    state.shaka = null;
+    try { await oldShaka.destroy(); } catch (_) {}
   }
   if (state.hls) {
     try { state.hls.destroy(); } catch (_) {}
@@ -1166,16 +1191,23 @@ function destroyActivePlayers() {
     } catch (_) {}
     state.mpegts = null;
   }
+  state.activeEngineName = '';
 }
 
 function isBrowserHlsUrl(rawUrl) {
   if (!rawUrl) return false;
-  return /\.(m3u8|htm)(\?|$)|\/usergen|^cartoonix:\/\//i.test(rawUrl);
+  return /\.(m3u8|mpd|htm)(\?|$)|\/usergen|^cartoonix:\/\//i.test(rawUrl);
+}
+
+function isMpegTsRawUrl(rawUrl) {
+  if (!rawUrl) return false;
+  if (/rpprod\.hbbtv\.cdn\.cra\.cz/i.test(rawUrl)) return true;
+  if (/\.m3u8(\?|$)|\.mpd(\?|$)|\.mp4(\?|$)|\.mp3(\?|$)|\.aac(\?|$)/i.test(rawUrl)) return false;
+  return /\/play\/[a-z0-9_-]+(\?|$)|\.ts(\?|$)/i.test(rawUrl);
 }
 
 function isMpegTsHbbtvUrl(rawUrl) {
-  if (!rawUrl) return false;
-  return /rpprod\.hbbtv\.cdn\.cra\.cz/i.test(rawUrl);
+  return isMpegTsRawUrl(rawUrl);
 }
 
 function getEffectiveStreams(channel) {
@@ -1185,7 +1217,7 @@ function getEffectiveStreams(channel) {
   const hasMpegTs = Boolean(window.mpegts && mpegts.isSupported());
   let hlsOrdered = list;
   if (!channel.is_radio && list.length > 1) {
-    const playable = list.filter(s => isBrowserHlsUrl(s.url) || (hasMpegTs && isMpegTsHbbtvUrl(s.url)));
+    const playable = list.filter(s => isBrowserHlsUrl(s.url) || (hasMpegTs && isMpegTsRawUrl(s.url)));
     hlsOrdered = playable.length > 0 ? playable : list;
   }
   const isRemoteHttps = window.location.protocol === 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
@@ -1216,7 +1248,12 @@ function resolveStreamUrl(channel, streamObj, forceProxy = false) {
 
   const refSuffix = referer ? `&ref=${encodeURIComponent(referer)}` : '';
 
-  if (!forceProxy && !isLocalHost && isCanaleTvBlockedOnCf(rawUrl) && state.proxyMode !== 'custom') {
+  if (state.proxyMode === 'custom' && state.customProxyUrl) {
+    const base = state.customProxyUrl.endsWith('=') ? state.customProxyUrl : state.customProxyUrl + '?url=';
+    return `${base}${encodeURIComponent(rawUrl)}${refSuffix}`;
+  }
+
+  if (!forceProxy && !isLocalHost && isCanaleTvBlockedOnCf(rawUrl)) {
     return `https://rundle.tv/proxy5.php?src=${encodeURIComponent(rawUrl)}`;
   }
 
@@ -1224,12 +1261,7 @@ function resolveStreamUrl(channel, streamObj, forceProxy = false) {
     return rawUrl;
   }
 
-  if (state.proxyMode === 'custom' && state.customProxyUrl) {
-    const base = state.customProxyUrl.endsWith('=') ? state.customProxyUrl : state.customProxyUrl + '?url=';
-    return `${base}${encodeURIComponent(rawUrl)}${refSuffix}`;
-  }
-
-  // Relative / Auto: Use relative /proxy?url= (includes sslip.io raw-IP bypass & radiozu resolver on Cloudflare Pages)
+  // Relative / Auto: Use relative /api/stream-proxy (includes sslip.io raw-IP bypass & radiozu resolver on Cloudflare Pages)
   if (state.proxyMode === 'relative' || state.proxyMode === 'auto') {
     return `/api/stream-proxy?st=${encodeURIComponent(currentBootSessionToken)}&url=${encodeURIComponent(rawUrl)}${refSuffix}`;
   }
@@ -1237,8 +1269,27 @@ function resolveStreamUrl(channel, streamObj, forceProxy = false) {
   return rawUrl;
 }
 
+function tryPlayVideoWithAutoplayFallback(videoEl) {
+  if (!videoEl) return;
+  const p = videoEl.play();
+  if (p && typeof p.catch === 'function') {
+    p.catch((err) => {
+      if (err && err.name === 'NotAllowedError' && !videoEl.muted) {
+        videoEl.muted = true;
+        if (dom.btnMute) dom.btnMute.textContent = '🔇';
+        if (dom.osdEpgTitle && dom.osdEpgNow) {
+          dom.osdEpgTitle.textContent = '🔇 Sunet oprit de browser — apasă Volum (M) pentru sunet';
+          dom.osdEpgNow.classList.remove('hidden');
+        }
+        videoEl.play().catch(() => {});
+      }
+    });
+  }
+}
+
 // Play Channel (non-blocking 48h playback verification for 0ms stream startup)
-function playChannel(channel) {
+async function playChannel(channel) {
+  const playSeq = ++state.playSeq;
   state.currentChannel = channel;
   localStorage.setItem('flolite_last_channel_id', channel.id);
 
@@ -1286,9 +1337,9 @@ function playChannel(channel) {
     dom.radioBackdrop.classList.add('hidden');
   }
 
-  // Destroy previous HLS / MPEG-TS player & reset HTMLMediaElement
-  destroyActivePlayers();
-  dom.video.onerror = null;
+  // Destroy previous Shaka / HLS / MPEG-TS player & reset HTMLMediaElement cleanly
+  await destroyActivePlayers();
+  if (state.playSeq !== playSeq || state.currentChannel !== channel) return;
   dom.video.pause();
   dom.video.removeAttribute('src');
   dom.video.load();
@@ -1311,6 +1362,7 @@ function playChannel(channel) {
   if (rawUrl && (rawUrl.startsWith('cartoonix://') || (channel.group && channel.group.toLowerCase() === 'cartoonix'))) {
     const channelKey = rawUrl.startsWith('cartoonix://') ? rawUrl.replace('cartoonix://', '') : '__all__';
     ensureVodCatalogLoaded().then(() => {
+      if (state.playSeq !== playSeq || state.currentChannel !== channel) return;
       let pool = state.cartoonixCatalog || [];
       if (channelKey !== '__all__') {
         const sub = pool.filter(s => s.channel && s.channel.toLowerCase() === channelKey.toLowerCase());
@@ -1327,13 +1379,14 @@ function playChannel(channel) {
       const ep = eps[Math.floor(nowSec / 600) % eps.length];
       const streamUrl = 'https://cartoonix.ro/api' + encodeUriPath(ep.video_url);
       const offset = nowSec % 600;
+      state.activeEngineName = 'HTML5 VOD Live';
       dom.video.src = streamUrl;
       dom.video.onloadedmetadata = () => {
         if (offset > 0 && dom.video.duration && offset < dom.video.duration) {
           dom.video.currentTime = offset;
         }
       };
-      dom.video.play().catch(e => console.warn('Cartoonix play error:', e));
+      tryPlayVideoWithAutoplayFallback(dom.video);
       dom.spinner.classList.add('hidden');
       dom.btnPlayPause.textContent = '⏸';
       if (dom.osdEpgTitle && show.title) {
@@ -1351,9 +1404,9 @@ function playChannel(channel) {
   console.log(`[FloLiteTV] Redare ${channel.name} [S${startStreamIdx + 1}/${effStreams.length}] -> ${streamUrl}`);
 
   const advanceFallbackStream = () => {
-    if (state.currentChannel !== channel) return;
-    // If direct CDN failed, try our authenticated /api/stream-proxy once for the selected server
-    if (!forceProxy && streamUrl === rawUrl && state.proxyMode !== 'direct') {
+    if (state.playSeq !== playSeq || state.currentChannel !== channel) return;
+    // Try /api/stream-proxy once if direct non-AntenaPlay CDN failed (AntenaPlay blocks CF egress with 403)
+    if (!forceProxy && streamUrl === rawUrl && state.proxyMode !== 'direct' && !isDirectAntenaPlayNoRef(rawUrl, activeStream) && !isCanaleTvBlockedOnCf(rawUrl)) {
       channel._forceProxyOnce = true;
       channel._activeStreamIdx = startStreamIdx;
       playChannel(channel);
@@ -1380,12 +1433,15 @@ function playChannel(channel) {
     }
   };
 
-  // Check MPEG-TS HbbTV (mpegts.js) vs HLS.js vs Native HTML5 Audio/Video
-  // Note: Only use Hls.js for actual .m3u8 playlists. Direct MP3/AAC radio streams MUST play via native HTML5!
-  const isMpegTs = !channel.is_radio && isMpegTsHbbtvUrl(rawUrl) && window.mpegts && mpegts.isSupported();
-  const isHls = !isMpegTs && Boolean(rawUrl && (rawUrl.includes('.m3u8') || rawUrl.includes('playlist') || (!channel.is_radio && !rawUrl.includes('.mp4') && !rawUrl.includes('.mp3'))));
+  const isRelay = streamUrl.includes('/api/stream-proxy');
+  const isRundle = streamUrl.includes('rundle.tv');
+  const isMpegTs = !channel.is_radio && isMpegTsRawUrl(rawUrl) && window.mpegts && mpegts.isSupported();
+  const isAdaptiveStream = !isMpegTs && Boolean(
+    rawUrl && (rawUrl.includes('.m3u8') || rawUrl.includes('.mpd') || rawUrl.includes('playlist') || (!channel.is_radio && !rawUrl.includes('.mp4') && !rawUrl.includes('.mp3') && !rawUrl.includes('.aac')))
+  );
 
-  if (isMpegTs) {
+  const launchMpegTsEngine = () => {
+    state.activeEngineName = 'mpegts.js Live TS';
     const mpegtsPlayer = mpegts.createPlayer({
       type: 'mpegts',
       isLive: true,
@@ -1406,17 +1462,16 @@ function playChannel(channel) {
     const armMpegtsWatchdog = (ms) => {
       if (state.mpegtsWatchdog) clearTimeout(state.mpegtsWatchdog);
       state.mpegtsWatchdog = setTimeout(() => {
-        if (state.mpegts === mpegtsPlayer && state.currentChannel === channel) {
+        if (state.playSeq === playSeq && state.mpegts === mpegtsPlayer && state.currentChannel === channel) {
           console.warn('[mpegts.js Watchdog] Flux blocat/lent — comutare automată pe mirror rapid');
-          destroyActivePlayers();
-          advanceFallbackStream();
+          destroyActivePlayers().then(() => advanceFallbackStream());
         }
       }, ms);
     };
-    armMpegtsWatchdog(6500);
+    armMpegtsWatchdog(7500);
 
     dom.video.onplaying = () => {
-      if (state.mpegts === mpegtsPlayer) {
+      if (state.playSeq === playSeq && state.mpegts === mpegtsPlayer) {
         mpegtsStarted = true;
         if (state.mpegtsWatchdog) {
           clearTimeout(state.mpegtsWatchdog);
@@ -1426,29 +1481,76 @@ function playChannel(channel) {
       }
     };
     dom.video.onwaiting = () => {
-      if (state.mpegts === mpegtsPlayer && mpegtsStarted) {
-        armMpegtsWatchdog(7500);
+      if (state.playSeq === playSeq && state.mpegts === mpegtsPlayer && mpegtsStarted) {
+        armMpegtsWatchdog(8500);
       }
     };
 
     mpegtsPlayer.attachMediaElement(dom.video);
     mpegtsPlayer.on(mpegts.Events.ERROR, (errType, errDetail) => {
       console.warn('[mpegts.js Error]', errType, errDetail);
-      if (state.mpegts === mpegtsPlayer) {
-        destroyActivePlayers();
-        advanceFallbackStream();
+      if (state.playSeq === playSeq && state.mpegts === mpegtsPlayer) {
+        destroyActivePlayers().then(() => advanceFallbackStream());
       }
     });
     mpegtsPlayer.on(mpegts.Events.MEDIA_INFO, () => {
+      if (state.playSeq !== playSeq || state.mpegts !== mpegtsPlayer) return;
       channel._triedStreamsCount = 0;
       dom.spinner.classList.add('hidden');
       updateWebTrackControls(channel);
     });
     mpegtsPlayer.load();
-    mpegtsPlayer.play().catch(() => {});
-  } else if (isHls && window.Hls && Hls.isSupported()) {
-    const isRelay = streamUrl.includes('/api/stream-proxy');
-    const isRundle = streamUrl.includes('rundle.tv');
+    tryPlayVideoWithAutoplayFallback(dom.video);
+  };
+
+  const launchNativeEngine = () => {
+    state.activeEngineName = channel.is_radio ? 'HTML5 Audio (MP3/AAC)' : 'Native HTML5 Video';
+    dom.video.src = streamUrl;
+    dom.video.onerror = () => {
+      if (state.playSeq === playSeq) advanceFallbackStream();
+    };
+    dom.video.onloadeddata = () => {
+      if (state.playSeq === playSeq) {
+        channel._triedStreamsCount = 0;
+        dom.spinner.classList.add('hidden');
+        updateWebTrackControls(channel);
+      }
+    };
+    dom.video.oncanplay = () => {
+      if (state.playSeq === playSeq) dom.spinner.classList.add('hidden');
+    };
+    const p = dom.video.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        if (state.playSeq === playSeq) {
+          channel._triedStreamsCount = 0;
+          dom.spinner.classList.add('hidden');
+        }
+      }).catch((err) => {
+        if (err && err.name === 'NotAllowedError') {
+          tryPlayVideoWithAutoplayFallback(dom.video);
+        } else {
+          console.warn('Native play error:', err);
+          dom.spinner.classList.add('hidden');
+        }
+      });
+    }
+  };
+
+  const launchHlsJsEngine = (reasonTag = '') => {
+    if (state.playSeq !== playSeq || state.currentChannel !== channel) return;
+    if (!(window.Hls && Hls.isSupported())) {
+      if (dom.video && dom.video.canPlayType && dom.video.canPlayType('application/vnd.apple.mpegurl')) {
+        launchNativeEngine();
+      } else {
+        advanceFallbackStream();
+      }
+      return;
+    }
+    state.activeEngineName = reasonTag
+      ? `HLS.js v${Hls.version || '1.7'} (${reasonTag})`
+      : `HLS.js v${Hls.version || '1.7'} (Worker Demuxer)`;
+
     class AntenaFixLoader extends Hls.DefaultConfig.loader {
       load(context, config, callbacks) {
         const origOnSuccess = callbacks.onSuccess;
@@ -1461,27 +1563,28 @@ function playChannel(channel) {
         super.load(context, config, callbacks);
       }
     }
+
     const hls = new Hls({
       enableWorker: true,
       pLoader: AntenaFixLoader,
-      startFragPrefetch: !isRelay,
-      maxBufferLength: isRelay ? 16 : 25,
+      startFragPrefetch: !isRelay && !isRundle,
+      maxBufferLength: (isRelay || isRundle) ? 18 : 25,
       maxMaxBufferLength: 45,
       maxBufferSize: 80 * 1000 * 1000,
       maxBufferHole: 0.8,
       backBufferLength: 20,
-      liveSyncDurationCount: isRelay ? 1 : 2,
+      liveSyncDurationCount: (isRelay || isRundle) ? 1 : 2,
       liveMaxLatencyDurationCount: 6,
       liveDurationInfinity: true,
       lowLatencyMode: false,
-      manifestLoadingTimeOut: isRundle ? 4500 : (isRelay ? 18000 : 10000),
-      manifestLoadingMaxRetry: isRundle ? 0 : (isRelay ? 2 : 3),
-      manifestLoadingRetryDelay: 600,
-      levelLoadingTimeOut: isRundle ? 4500 : (isRelay ? 18000 : 10000),
-      levelLoadingMaxRetry: isRundle ? 0 : (isRelay ? 2 : 3),
-      levelLoadingRetryDelay: 600,
-      fragLoadingTimeOut: isRundle ? 5000 : (isRelay ? 22000 : 14000),
-      fragLoadingMaxRetry: isRundle ? 0 : (isRelay ? 2 : 3),
+      manifestLoadingTimeOut: isRundle ? 11000 : (isRelay ? 16000 : 10000),
+      manifestLoadingMaxRetry: isRundle ? 2 : (isRelay ? 2 : 3),
+      manifestLoadingRetryDelay: 700,
+      levelLoadingTimeOut: isRundle ? 11000 : (isRelay ? 16000 : 10000),
+      levelLoadingMaxRetry: isRundle ? 2 : (isRelay ? 2 : 3),
+      levelLoadingRetryDelay: 700,
+      fragLoadingTimeOut: isRundle ? 12000 : (isRelay ? 20000 : 14000),
+      fragLoadingMaxRetry: isRundle ? 2 : (isRelay ? 2 : 3),
       fragLoadingRetryDelay: 800,
       nudgeOffset: 0.2,
       nudgeMaxRetry: 10,
@@ -1493,13 +1596,17 @@ function playChannel(channel) {
     hls.attachMedia(dom.video);
 
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      if (state.playSeq !== playSeq || state.hls !== hls) return;
       channel._triedStreamsCount = 0;
-      dom.video.play().catch(() => {});
+      tryPlayVideoWithAutoplayFallback(dom.video);
       dom.spinner.classList.add('hidden');
       updateWebTrackControls(channel);
     });
-
+    hls.on(Hls.Events.LEVEL_SWITCHED, () => {
+      if (state.playSeq === playSeq && state.hls === hls) updateWebTrackControls(channel);
+    });
     hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, (_, data) => {
+      if (state.playSeq !== playSeq || state.hls !== hls) return;
       const tracks = (data && data.audioTracks) || hls.audioTracks || [];
       if (tracks.length > 0) {
         const saved = localStorage.getItem('flolite_audio_' + channel.id);
@@ -1507,14 +1614,12 @@ function playChannel(channel) {
         if (targetIdx < 0) {
           targetIdx = tracks.findIndex(t => /^(ro|ron|rum)$/i.test(t.lang || '') || /rom[aâ]n/i.test(t.name || ''));
         }
-        if (targetIdx >= 0 && hls.audioTrack !== targetIdx) {
-          hls.audioTrack = targetIdx;
-        }
+        if (targetIdx >= 0 && hls.audioTrack !== targetIdx) hls.audioTrack = targetIdx;
       }
       updateWebTrackControls(channel);
     });
-
     hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_, data) => {
+      if (state.playSeq !== playSeq || state.hls !== hls) return;
       const tracks = (data && data.subtitleTracks) || hls.subtitleTracks || [];
       if (tracks.length > 0) {
         const saved = localStorage.getItem('flolite_sub_' + channel.id);
@@ -1531,54 +1636,203 @@ function playChannel(channel) {
       }
       updateWebTrackControls(channel);
     });
-
     hls.on(Hls.Events.ERROR, (event, data) => {
+      if (state.playSeq !== playSeq || state.hls !== hls) return;
       if (data.details && /subtitle/i.test(data.details) && !data.fatal) return;
       if (data.fatal) {
         console.warn('[Hls.js Fatal Error]', data);
-        switch (data.type) {
-          case Hls.ErrorTypes.NETWORK_ERROR:
-            if (data.response && (data.response.code === 403 || data.response.code === 404 || data.response.code === 502)) {
-              hls.destroy();
-              advanceFallbackStream();
-              return;
-            }
-            console.log('[Hls.js] Eroare retea, reincercare automata...');
-            hls.destroy();
-            advanceFallbackStream();
-            break;
-          case Hls.ErrorTypes.MEDIA_ERROR:
-            console.log('[Hls.js] Eroare media, recuperare decodor...');
-            hls.recoverMediaError();
-            break;
-          default:
-            console.error('[Hls.js] Eroare irecuperabila:', data);
-            hls.destroy();
-            advanceFallbackStream();
-            break;
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          hls.recoverMediaError();
+          return;
         }
+        try { hls.destroy(); } catch (_) {}
+        if (state.hls === hls) state.hls = null;
+        advanceFallbackStream();
       } else if (data.details === 'bufferStalledError') {
         if (dom.video && !dom.video.paused && dom.video.currentTime > 0) {
           dom.video.currentTime += 0.05;
         }
       }
     });
-  } else {
-    // Native HTML5 Audio / Video (MP3 / AAC / Direct Audio Stream)
-    dom.video.src = streamUrl;
-    dom.video.onerror = () => advanceFallbackStream();
-    const playPromise = dom.video.play();
-    if (playPromise !== undefined) {
-      playPromise.then(() => {
-        channel._triedStreamsCount = 0;
-        dom.spinner.classList.add('hidden');
-      }).catch(err => {
-        console.warn('Native play error / autoplay blocked:', err);
-        dom.spinner.classList.add('hidden');
+  };
+
+  const launchShakaEngine = async () => {
+    if (!state._shakaPolyfilled && window.shaka && shaka.polyfill) {
+      try { shaka.polyfill.installAll(); } catch (_) {}
+      state._shakaPolyfilled = true;
+    }
+    const shakaPlayer = new shaka.Player();
+    state.shaka = shakaPlayer;
+    state.activeEngineName = `Google Shaka Engine v${shaka.Player.version || '5.3'}`;
+    let failed = false;
+    let started = false;
+
+    const triggerHlsFallback = async (reason) => {
+      if (failed || started || state.playSeq !== playSeq || state.shaka !== shakaPlayer) return;
+      failed = true;
+      console.warn(`[Shaka Fallback -> HLS.js] ${channel.name}: ${reason}`);
+      await destroyActivePlayers();
+      if (state.playSeq !== playSeq || state.currentChannel !== channel) return;
+      launchHlsJsEngine('Fallback din Shaka');
+    };
+
+    const retryTimeout = isRundle ? 11000 : (isRelay ? 16000 : 9000);
+    const maxAttempts = isRundle ? 2 : 3;
+    shakaPlayer.configure({
+      streaming: {
+        bufferingGoal: (isRelay || isRundle) ? 14 : 22,
+        rebufferingGoal: 2,
+        bufferBehind: 20,
+        ignoreTextStreamFailures: true,
+        retryParameters: {
+          maxAttempts,
+          baseDelay: 500,
+          backoffFactor: 1.5,
+          fuzzFactor: 0.3,
+          timeout: retryTimeout
+        }
+      },
+      manifest: {
+        retryParameters: {
+          maxAttempts,
+          baseDelay: 500,
+          backoffFactor: 1.5,
+          fuzzFactor: 0.3,
+          timeout: retryTimeout
+        },
+        hls: {
+          ignoreTextStreamFailures: true,
+          ignoreManifestProgramDateTime: true
+        }
+      },
+      abr: {
+        enabled: true
+      }
+    });
+
+    const net = shakaPlayer.getNetworkingEngine();
+    if (net) {
+      net.registerRequestFilter((_, request) => {
+        if (Array.isArray(request.uris)) {
+          request.uris = request.uris.map(u =>
+            u.includes('livebalancer02.antenaplay.ro')
+              ? u.replace(/https:\/\/livebalancer02\.antenaplay\.ro\//g, 'https://live77cdn2.antenaplay.ro/')
+              : u
+          );
+        }
+      });
+      net.registerResponseFilter((type, response) => {
+        if (type === shaka.net.NetworkingEngine.RequestType.MANIFEST && response && response.data) {
+          try {
+            const dec = new TextDecoder('utf-8').decode(response.data);
+            if (dec.includes('livebalancer02.antenaplay.ro')) {
+              const fixed = dec.replace(/https:\/\/livebalancer02\.antenaplay\.ro\//g, 'https://live77cdn2.antenaplay.ro/');
+              response.data = new TextEncoder().encode(fixed).buffer;
+            }
+          } catch (_) {}
+        }
       });
     }
-    dom.video.onloadeddata = () => { dom.spinner.classList.add('hidden'); updateWebTrackControls(channel); };
-    dom.video.oncanplay = () => dom.spinner.classList.add('hidden');
+
+    const armShakaStartupWatchdog = (ms) => {
+      if (state.shakaWatchdog) clearTimeout(state.shakaWatchdog);
+      state.shakaWatchdog = setTimeout(() => {
+        if (!started && !failed && state.playSeq === playSeq && state.shaka === shakaPlayer) {
+          triggerHlsFallback(`Startup timeout (${Math.round(ms / 1000)}s)`);
+        }
+      }, ms);
+    };
+    armShakaStartupWatchdog(isRundle ? 12500 : 8500);
+
+    dom.video.onplaying = () => {
+      if (state.playSeq === playSeq && state.shaka === shakaPlayer) {
+        started = true;
+        channel._triedStreamsCount = 0;
+        if (state.shakaWatchdog) {
+          clearTimeout(state.shakaWatchdog);
+          state.shakaWatchdog = null;
+        }
+        dom.spinner.classList.add('hidden');
+        updateWebTrackControls(channel);
+      }
+    };
+
+    shakaPlayer.addEventListener('trackschanged', () => {
+      if (state.playSeq !== playSeq || state.shaka !== shakaPlayer) return;
+      try {
+        const auds = shakaPlayer.getAudioTracks ? shakaPlayer.getAudioTracks() : [];
+        if (auds.length > 0) {
+          const saved = localStorage.getItem('flolite_audio_' + channel.id);
+          let match = saved !== null
+            ? auds.find((t, i) => String(t.id ?? i) === saved || (t.language && t.language === saved))
+            : null;
+          if (!match) {
+            match = auds.find(t => /^(ro|ron|rum)$/i.test(t.language || '') || /rom[aâ]n/i.test(t.label || ''));
+          }
+          if (match && !match.active) shakaPlayer.selectAudioTrack(match);
+        }
+        const texts = shakaPlayer.getTextTracks ? shakaPlayer.getTextTracks() : [];
+        if (texts.length > 0) {
+          const savedSub = localStorage.getItem('flolite_sub_' + channel.id);
+          if (savedSub === 'OFF') {
+            shakaPlayer.setTextTrackVisibility(false);
+          } else if (savedSub !== null) {
+            const subMatch = texts.find((t, i) => String(t.id ?? i) === savedSub || (t.language && t.language === savedSub));
+            if (subMatch) {
+              shakaPlayer.selectTextTrack(subMatch);
+              shakaPlayer.setTextTrackVisibility(true);
+            }
+          }
+        }
+      } catch (_) {}
+      updateWebTrackControls(channel);
+    });
+
+    shakaPlayer.addEventListener('variantchanged', () => {
+      if (state.playSeq === playSeq && state.shaka === shakaPlayer) updateWebTrackControls(channel);
+    });
+
+    shakaPlayer.addEventListener('error', (evt) => {
+      if (state.playSeq !== playSeq || state.shaka !== shakaPlayer) return;
+      const detail = evt && evt.detail;
+      const isCritical = !detail || detail.severity === 2;
+      if (!isCritical) return;
+      if (!started) {
+        triggerHlsFallback(`Shaka err ${detail ? detail.code : 'unknown'}`);
+      } else {
+        console.warn('[Shaka Playback Fatal]', detail);
+        destroyActivePlayers().then(() => advanceFallbackStream());
+      }
+    });
+
+    try {
+      await shakaPlayer.attach(dom.video);
+      if (state.playSeq !== playSeq || state.shaka !== shakaPlayer || failed) return;
+      await shakaPlayer.load(streamUrl);
+      if (state.playSeq !== playSeq || state.shaka !== shakaPlayer || failed) return;
+      channel._triedStreamsCount = 0;
+      tryPlayVideoWithAutoplayFallback(dom.video);
+      dom.spinner.classList.add('hidden');
+      updateWebTrackControls(channel);
+    } catch (err) {
+      if (err && err.code === 7000) return; // LOAD_INTERRUPTED by rapid zapping
+      if (!started) {
+        triggerHlsFallback(`Load exception ${err && err.code ? err.code : err && err.message}`);
+      } else if (state.playSeq === playSeq && state.shaka === shakaPlayer) {
+        await destroyActivePlayers();
+        advanceFallbackStream();
+      }
+    }
+  };
+
+  if (isMpegTs) {
+    launchMpegTsEngine();
+  } else if (isAdaptiveStream && window.shaka && shaka.Player && shaka.Player.isBrowserSupported()) {
+    launchShakaEngine();
+  } else if (isAdaptiveStream) {
+    launchHlsJsEngine();
+  } else {
+    launchNativeEngine();
   }
 
   updateWebTrackControls(channel);
@@ -1588,13 +1842,58 @@ function playChannel(channel) {
 function formatTrackLabelWeb(t, idx, kind) {
   const code = (t && (t.lang || t.language || '')).toLowerCase();
   const map = { ro: 'Română', ron: 'Română', rum: 'Română', en: 'Engleză', eng: 'Engleză', hu: 'Maghiară', hun: 'Maghiară', cs: 'Cehă', cze: 'Cehă', ces: 'Cehă', fr: 'Franceză', fre: 'Franceză', fra: 'Franceză', de: 'Germană', ger: 'Germană', deu: 'Germană', es: 'Spaniolă', spa: 'Spaniolă', it: 'Italiană', ita: 'Italiană', ru: 'Rusă', rus: 'Rusă' };
-  const langName = map[code] || (code ? code.toUpperCase() : '');
+  const langName = map[code] || (code && code !== 'und' ? code.toUpperCase() : '');
   const rawName = (t && (t.name || t.label)) ? String(t.name || t.label).trim() : '';
   if (rawName && langName && !rawName.toLowerCase().includes(langName.toLowerCase())) return `${langName} — ${rawName}`;
   return rawName || langName || `${kind} ${idx + 1}`;
 }
 
+function getWebQualityLevels() {
+  if (state.shaka && state.shaka.getVariantTracks) {
+    const tracks = state.shaka.getVariantTracks() || [];
+    const byRes = new Map();
+    for (const t of tracks) {
+      if (!t.height && !t.bandwidth) continue;
+      const key = `${t.height || 0}p`;
+      const prev = byRes.get(key);
+      if (!prev || (t.bandwidth || 0) > (prev.bandwidth || 0) || t.active) {
+        byRes.set(key, t);
+      }
+    }
+    const list = Array.from(byRes.values()).sort((a, b) => (b.height || 0) - (a.height || 0) || (b.bandwidth || 0) - (a.bandwidth || 0));
+    const cfg = state.shaka.getConfiguration ? state.shaka.getConfiguration() : null;
+    const isAbr = !cfg || !cfg.abr || cfg.abr.enabled !== false;
+    return list.map(t => ({
+      kind: 'shaka',
+      id: t.id,
+      track: t,
+      height: t.height || 0,
+      bandwidth: t.bandwidth || 0,
+      active: !isAbr && !!t.active,
+      label: `${t.height ? t.height + 'p' : 'Video'}${t.bandwidth ? ' • ' + (t.bandwidth / 1e6).toFixed(1) + ' Mbps' : ''}`
+    }));
+  }
+  if (state.hls && state.hls.levels && state.hls.levels.length > 1) {
+    const isAuto = state.hls.autoLevelEnabled !== false && state.hls.currentLevel === -1;
+    return state.hls.levels.map((lvl, idx) => ({
+      kind: 'hls',
+      idx,
+      height: lvl.height || 0,
+      bandwidth: lvl.bitrate || 0,
+      active: !isAuto && state.hls.currentLevel === idx,
+      label: `${lvl.height ? lvl.height + 'p' : 'Nivel ' + (idx + 1)}${lvl.bitrate ? ' • ' + (lvl.bitrate / 1e6).toFixed(1) + ' Mbps' : ''}`
+    })).sort((a, b) => b.height - a.height || b.bandwidth - a.bandwidth);
+  }
+  return [];
+}
+
 function getWebAudioTracks() {
+  if (state.shaka && state.shaka.getAudioTracks) {
+    const auds = state.shaka.getAudioTracks() || [];
+    if (auds.length > 0) {
+      return auds.map((t, i) => ({ idx: i, track: t, label: formatTrackLabelWeb(t, i, 'Audio'), active: !!t.active, kind: 'shaka', lang: t.language || '' }));
+    }
+  }
   if (state.hls && state.hls.audioTracks && state.hls.audioTracks.length > 0) {
     return state.hls.audioTracks.map((t, i) => ({ idx: i, label: formatTrackLabelWeb(t, i, 'Audio'), active: state.hls.audioTrack === i, kind: 'hls', lang: t.lang || '' }));
   }
@@ -1610,6 +1909,13 @@ function getWebAudioTracks() {
 }
 
 function getWebSubtitleTracks() {
+  if (state.shaka && state.shaka.getTextTracks) {
+    const texts = state.shaka.getTextTracks() || [];
+    if (texts.length > 0) {
+      const visible = state.shaka.isTextTrackVisible ? state.shaka.isTextTrackVisible() : true;
+      return texts.map((t, i) => ({ idx: i, track: t, label: formatTrackLabelWeb(t, i, 'Subtitrare'), active: visible && !!t.active, kind: 'shaka', lang: t.language || '' }));
+    }
+  }
   if (state.hls && state.hls.subtitleTracks && state.hls.subtitleTracks.length > 0) {
     return state.hls.subtitleTracks.map((t, i) => ({ idx: i, label: formatTrackLabelWeb(t, i, 'Subtitrare'), active: state.hls.subtitleTrack === i, kind: 'hls', lang: t.lang || '' }));
   }
@@ -1635,6 +1941,16 @@ function updateWebTrackControls(channel) {
       dom.btnServer.textContent = `S${activeSrvIdx + 1}${resTag ? ' ' + resTag : ''}`;
     } else {
       dom.btnServer.classList.add('hidden');
+    }
+  }
+  if (dom.btnQuality) {
+    const quals = !channel.is_radio ? getWebQualityLevels() : [];
+    if (quals.length > 1) {
+      dom.btnQuality.classList.remove('hidden');
+      const manual = quals.find(q => q.active);
+      dom.btnQuality.textContent = manual ? `📶 ${manual.height}p` : '📶 Auto';
+    } else {
+      dom.btnQuality.classList.add('hidden');
     }
   }
   const auds = getWebAudioTracks();
@@ -1692,6 +2008,40 @@ function openWebTrackPicker(type) {
       };
       dom.trackPickerList.appendChild(btn);
     });
+  } else if (type === 'quality') {
+    dom.trackPickerTitle.textContent = '📶 Calitate Video';
+    const quals = getWebQualityLevels();
+    const isManual = quals.some(q => q.active);
+    const autoBtn = document.createElement('button');
+    autoBtn.type = 'button';
+    autoBtn.className = 'track-picker-item' + (!isManual ? ' active' : '');
+    autoBtn.textContent = (!isManual ? '✓ ' : '') + 'Auto (Adaptiv ABR)';
+    autoBtn.onclick = (e) => {
+      e.stopPropagation();
+      if (state.shaka) state.shaka.configure({ abr: { enabled: true } });
+      else if (state.hls) state.hls.currentLevel = -1;
+      updateWebTrackControls(ch);
+      closeMenu();
+    };
+    dom.trackPickerList.appendChild(autoBtn);
+    quals.forEach(q => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'track-picker-item' + (q.active ? ' active' : '');
+      btn.textContent = (q.active ? '✓ ' : '') + q.label;
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        if (q.kind === 'shaka' && state.shaka) {
+          state.shaka.configure({ abr: { enabled: false } });
+          state.shaka.selectVariantTrack(q.track, true);
+        } else if (q.kind === 'hls' && state.hls) {
+          state.hls.currentLevel = q.idx;
+        }
+        updateWebTrackControls(ch);
+        closeMenu();
+      };
+      dom.trackPickerList.appendChild(btn);
+    });
   } else if (type === 'audio') {
     dom.trackPickerTitle.textContent = '🎵 Alege Pistă Audio';
     const auds = getWebAudioTracks();
@@ -1701,7 +2051,9 @@ function openWebTrackPicker(type) {
       btn.textContent = a.label;
       btn.onclick = (e) => {
         e.stopPropagation();
-        if (a.kind === 'hls' && state.hls) {
+        if (a.kind === 'shaka' && state.shaka) {
+          state.shaka.selectAudioTrack(a.track);
+        } else if (a.kind === 'hls' && state.hls) {
           state.hls.audioTrack = a.idx;
         } else if (dom.video && dom.video.audioTracks) {
           for (let j = 0; j < dom.video.audioTracks.length; j++) dom.video.audioTracks[j].enabled = (j === a.idx);
@@ -1720,6 +2072,7 @@ function openWebTrackPicker(type) {
     offBtn.textContent = 'Dezactivat';
     offBtn.onclick = (e) => {
       e.stopPropagation();
+      if (state.shaka && state.shaka.setTextTrackVisibility) state.shaka.setTextTrackVisibility(false);
       if (state.hls) { state.hls.subtitleTrack = -1; state.hls.subtitleDisplay = false; }
       if (dom.video && dom.video.textTracks) {
         for (let j = 0; j < dom.video.textTracks.length; j++) dom.video.textTracks[j].mode = 'disabled';
@@ -1735,7 +2088,10 @@ function openWebTrackPicker(type) {
       btn.textContent = s.label;
       btn.onclick = (e) => {
         e.stopPropagation();
-        if (s.kind === 'hls' && state.hls) {
+        if (s.kind === 'shaka' && state.shaka) {
+          state.shaka.selectTextTrack(s.track);
+          state.shaka.setTextTrackVisibility(true);
+        } else if (s.kind === 'hls' && state.hls) {
           state.hls.subtitleTrack = s.idx;
           state.hls.subtitleDisplay = true;
         } else if (dom.video && dom.video.textTracks) {
@@ -2076,8 +2432,12 @@ function updateStatsHUD() {
   if (dom.statEngine) {
     if (c && c.is_radio) {
       dom.statEngine.textContent = 'HTML5 Audio (MP3/AAC Stream)';
+    } else if (state.activeEngineName) {
+      dom.statEngine.textContent = state.activeEngineName;
+    } else if (state.shaka) {
+      dom.statEngine.textContent = `Google Shaka Engine v${window.shaka && shaka.Player ? shaka.Player.version : '5.3'}`;
     } else if (state.hls) {
-      dom.statEngine.textContent = `HLS.js v${window.Hls && Hls.version ? Hls.version : '1.x'} (Worker Demuxer)`;
+      dom.statEngine.textContent = `HLS.js v${window.Hls && Hls.version ? Hls.version : '1.7'} (Worker Demuxer)`;
     } else {
       dom.statEngine.textContent = 'Native HTML5 Video Engine';
     }
@@ -2122,7 +2482,13 @@ function updateStatsHUD() {
 
   // Bitrate & Quality
   if (dom.statBitrate) {
-    if (state.hls && state.hls.levels && state.hls.currentLevel >= 0) {
+    if (state.shaka && state.shaka.getVariantTracks) {
+      const act = (state.shaka.getVariantTracks() || []).find(t => t.active);
+      const kbps = act && act.bandwidth ? Math.round(act.bandwidth / 1000) : 0;
+      dom.statBitrate.textContent = act
+        ? `${act.height ? act.height + 'p @ ' : ''}${kbps > 0 ? kbps + ' kbps' : 'Auto'}${act.videoCodec ? ' (' + act.videoCodec.split('.')[0] + ')' : ''}`
+        : 'Shaka ABR Auto';
+    } else if (state.hls && state.hls.levels && state.hls.currentLevel >= 0) {
       const lvl = state.hls.levels[state.hls.currentLevel];
       const kbps = lvl && lvl.bitrate ? Math.round(lvl.bitrate / 1000) : 0;
       dom.statBitrate.textContent = `${lvl.height || ''}p @ ${kbps > 0 ? kbps + ' kbps' : 'Auto'}`;
@@ -2490,6 +2856,12 @@ function setupEventListeners() {
     dom.btnServer.addEventListener('click', (e) => {
       e.stopPropagation();
       openWebTrackPicker('server');
+    });
+  }
+  if (dom.btnQuality) {
+    dom.btnQuality.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openWebTrackPicker('quality');
     });
   }
   if (dom.btnAudioTrack) {
@@ -3111,7 +3483,7 @@ async function playCartoonixEpisode(show, episode, resumeMs = 0) {
   }
   dom.video.classList.remove('hidden');
 
-  destroyActivePlayers();
+  await destroyActivePlayers();
   clearInterval(vodProgressTimer);
 
   const fullUrl = 'https://cartoonix.ro/api' + encodeUriPath(episode.video_url);

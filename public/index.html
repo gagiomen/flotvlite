@@ -181,6 +181,7 @@
             </div>
             <div class="channel-info-pill" id="pill-current-channel">Niciun canal selectat</div>
             <button id="btn-server" class="ctrl-btn ctrl-pill-btn hidden" title="Schimbă Server Stream / Rezoluție">S1</button>
+            <button id="btn-quality" class="ctrl-btn ctrl-pill-btn hidden" title="Calitate Video (Auto / 1080p / 720p)">📶 Auto</button>
             <button id="btn-audio-track" class="ctrl-btn ctrl-pill-btn hidden" title="Alege Pistă Audio">🎵 Audio</button>
             <button id="btn-subtitles" class="ctrl-btn ctrl-pill-btn hidden" title="Alege Subtitrare (CC)">CC</button>
             <button id="btn-player-epg" class="ctrl-btn ctrl-pill-btn" title="Ghid TV / Program EPG (G)">📅 EPG</button>
@@ -422,7 +423,7 @@
           <div class="about-section info-box">
             <h4>📊 Diagnostic Web & Sistem Live:</h4>
             <ul id="about-diagnostics-list">
-              <li><strong>Mod Redare:</strong> <span id="diag-hls-mode">HLS.js + mpegts.js Hybrid (Hardware Accelerated)</span></li>
+              <li><strong>Mod Redare:</strong> <span id="diag-hls-mode">Google Shaka Player 5.3 + HLS.js 1.7 + mpegts.js 1.8 Multi-Engine</span></li>
               <li><strong>Screen Wake Lock:</strong> <span id="diag-wakelock">Suportat (Ecran aprins automat la video)</span></li>
               <li><strong>Media Session API:</strong> <span id="diag-mediasession">Activ (Integrare notificări & Bluetooth/Auto)</span></li>
               <li><strong>Canale Catalog:</strong> <span id="diag-channels-count">302 posturi TV & Radio</span></li>
@@ -557,9 +558,11 @@
     </div>
   </div>
 
+  <script src="/vendor/mux.min.js" defer></script>
+  <script src="/vendor/shaka-player.compiled.js" defer></script>
   <script src="/vendor/hls.min.js" defer></script>
   <script src="/vendor/mpegts.min.js" defer></script>
   <script src="/vendor/qr.js" defer></script>
-  <script src="/web-player.js?v=505" defer></script>
+  <script src="/web-player.js?v=506" defer></script>
 </body>
 </html>
