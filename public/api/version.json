@@ -1,0 +1,18 @@
+{
+  "tv": {
+    "versionCode": 540,
+    "versionName": "5.4.0-TV",
+    "apkUrl": "https://flotvlite.pages.dev/FloLite-TV-v5.0.apk",
+    "changelog": "Catalog A2+B2 (Hero rotativ, Top IMDb, Colecții, Titluri Similare, Skip Intro TheIntroDB), D-Pad Stânga curat TV Live & D-Pad Dreapta Hub Central cu Dispozitive (max 5), Dublu BACK din Filme, PIN Parental 18+ sincronizat Cloud (0000), Audio EN / Sub RO->EN și Auto-Next cu verificare prezență."
+  },
+  "mobile": {
+    "versionCode": 541,
+    "versionName": "5.4.1-Mobile",
+    "apkUrl": "https://flotvlite.pages.dev/FloLite-Mobile-v5.0.apk",
+    "changelog": "Player Filme & Seriale: buton Fullscreen (auto orizontal 16:9), buton Back (← Înapoi) în bara de sus, plus catalog A2+B2 & Auto-Next."
+  },
+  "web": {
+    "versionName": "5.4.4-Web"
+  },
+  "updated_at": "2026-12-04"
+}
