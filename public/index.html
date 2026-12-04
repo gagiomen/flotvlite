@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Flo Lite TV 5.0 • Web &amp; Android TV</title>
   <link rel="icon" type="image/png" href="/logos/acasa4k.png">
-  <link rel="stylesheet" href="/web-player.css?v=500">
+  <link rel="stylesheet" href="/web-player.css?v=520">
 </head>
 <body class="theme-dark">
   <div class="app-layout">
@@ -15,54 +15,51 @@
       <div class="header-top-row">
         <div class="brand">
           <span class="brand-logo">📺</span>
-          <span class="brand-title">FloLite <span id="web-brand-version" class="highlight">v5.1.0-Web</span></span>
+          <span class="brand-title">FloLite</span>
           <span id="channel-counter" class="hidden">0 Canale</span>
         </div>
 
-        <div class="header-nav-group">
-          <button id="btn-mode-tv" class="btn-header-nav active" tabindex="1" title="Mod Televiziune Live">
-            <span class="btn-nav-icon">📺</span>
-            <span class="btn-nav-text">TV Live</span>
+        <div class="header-admin-group">
+          <button id="btn-license-status" class="btn-header-nav btn-lic-pill" tabindex="1" title="Profil, Cont &amp; Abonament">
+            <span class="btn-nav-icon">👤</span>
+            <span id="lic-pill-badge" class="lic-plan-badge trial">Trial</span>
+            <span id="lic-pill-text" class="btn-nav-text">Cont</span>
           </button>
-          <button id="btn-mode-radio" class="btn-header-nav" tabindex="2" title="Mod Posturi Radio">
-            <span class="btn-nav-icon">📻</span>
-            <span class="btn-nav-text">Radio</span>
-          </button>
-          <button id="btn-mode-vod" class="btn-header-nav" tabindex="3" title="Biblioteca Video VOD (Cartoonix &amp; Cinepub)">
-            <span class="btn-nav-icon">🍿</span>
-            <span class="btn-nav-text">VOD</span>
-          </button>
-          <button id="btn-epg-guide" class="btn-header-nav" tabindex="4" title="Ghid TV / Program EPG (G)">
-            <span class="btn-nav-icon">📅</span>
-            <span class="btn-nav-text">Ghid EPG</span>
-          </button>
-                    <button id="btn-license-status" class="btn-header-nav btn-lic-pill" tabindex="4" title="Stare Licență &amp; Plată QR">
-            <span class="btn-nav-icon">🔑</span>
-            <span id="lic-pill-text" class="btn-nav-text">Licență</span>
-          </button>
-          <a id="btn-apk-download" href="/FloLite-TV-v5.0.apk" download="FloLite-TV-v5.0.apk" class="btn-header-nav btn-apk-dl" tabindex="5" title="Descarcă aplicația Android TV v5.0 (.apk)">
-            <span class="btn-nav-icon">📺</span>
-            <span class="btn-nav-text">TV APK</span>
-          </a>
-          <a id="btn-apk-mobile" href="/FloLite-Mobile-v5.0.apk" download="FloLite-Mobile-v5.0.apk" class="btn-header-nav btn-apk-dl" tabindex="6" title="Descarcă aplicația Telefoane &amp; Tablete v5.0 (.apk)">
-            <span class="btn-nav-icon">📱</span>
-            <span class="btn-nav-text">Mobil APK</span>
-          </a>
-          <button id="btn-about" class="btn-header-nav btn-nav-compact" tabindex="5" title="Despre FloLite 4.5 (Istoric &amp; Diagnostic)">
-            <span class="btn-nav-icon">ℹ️</span>
-            <span class="btn-nav-text">Info</span>
-          </button>
-          <button id="btn-settings" class="btn-header-nav btn-nav-compact" tabindex="6" title="Setări Proxy &amp; Redare">
+          <button id="btn-settings" class="btn-header-nav btn-nav-compact" tabindex="2" title="Setări Proxy, Redare &amp; Info">
             <span class="btn-nav-icon">⚙️</span>
             <span class="btn-nav-text">Setări</span>
           </button>
         </div>
       </div>
 
-      <div class="header-search-row">
+      <!-- Content Navigation Bar (Desktop: Sub-header tabs | Mobile: Fixed Bottom Bar) -->
+      <nav class="content-nav-bar" id="content-nav-bar" aria-label="Navigare Conținut">
+        <button id="btn-mode-tv" class="btn-content-nav active" tabindex="3" title="Mod Televiziune Live">
+          <span class="btn-nav-icon">📺</span>
+          <span class="btn-nav-text">TV Live</span>
+        </button>
+        <button id="btn-mode-movies" class="btn-content-nav btn-nav-glass" tabindex="4" title="Filme &amp; Seriale On-Demand">
+          <span class="btn-nav-icon">🎬</span>
+          <span class="btn-nav-text">Filme &amp; Seriale</span>
+        </button>
+        <button id="btn-mode-vod" class="btn-content-nav" tabindex="5" title="Hub-uri Video (Cartoonix, Cinepub, Cinemaraton)">
+          <span class="btn-nav-icon">🍿</span>
+          <span class="btn-nav-text">Hub-uri Video</span>
+        </button>
+        <button id="btn-mode-radio" class="btn-content-nav" tabindex="6" title="Mod Posturi Radio">
+          <span class="btn-nav-icon">📻</span>
+          <span class="btn-nav-text">Radio</span>
+        </button>
+        <button id="btn-epg-guide" class="btn-content-nav" tabindex="7" title="Ghid TV / Program EPG (G)">
+          <span class="btn-nav-icon">📅</span>
+          <span class="btn-nav-text">Ghid TV</span>
+        </button>
+      </nav>
+
+      <div class="header-search-row" id="header-search-row">
         <div class="search-box full-width">
           <span class="search-icon-symbol">🔍</span>
-          <input type="text" id="search-input" placeholder="Caută canal TV sau post radio... [ / ]" tabindex="5" autocomplete="off">
+          <input type="text" id="search-input" placeholder="Caută canal TV sau post radio... [ / ]" tabindex="8" autocomplete="off">
           <button id="btn-clear-search" class="btn-clear-icon hidden" title="Șterge căutarea">&times;</button>
         </div>
       </div>
@@ -170,6 +167,15 @@
             <div id="track-picker-list" class="track-picker-list"></div>
           </div>
 
+          <!-- Player More Options Popover (Mobile Adaptive) -->
+          <div id="player-more-menu" class="player-more-menu hidden">
+            <div class="player-more-header">
+              <span>⚙️ Opțiuni Redare</span>
+              <button id="btn-close-player-more" class="stats-close-btn" type="button">✕</button>
+            </div>
+            <div id="player-more-list" class="player-more-list"></div>
+          </div>
+
           <!-- Player Controls Bar -->
           <div class="player-controls-bar">
             <button id="btn-play-pause" class="ctrl-btn" title="Pauză / Redare (Spațiu)">▶</button>
@@ -180,27 +186,28 @@
               <input type="range" id="volume-slider" min="0" max="1" step="0.05" value="1">
             </div>
             <div class="channel-info-pill" id="pill-current-channel">Niciun canal selectat</div>
-            <button id="btn-server" class="ctrl-btn ctrl-pill-btn hidden" title="Schimbă Server Stream / Rezoluție">S1</button>
-            <button id="btn-quality" class="ctrl-btn ctrl-pill-btn hidden" title="Calitate Video (Auto / 1080p / 720p)">📶 Auto</button>
-            <button id="btn-audio-track" class="ctrl-btn ctrl-pill-btn hidden" title="Alege Pistă Audio">🎵 Audio</button>
-            <button id="btn-subtitles" class="ctrl-btn ctrl-pill-btn hidden" title="Alege Subtitrare (CC)">CC</button>
-            <button id="btn-player-epg" class="ctrl-btn ctrl-pill-btn" title="Ghid TV / Program EPG (G)">📅 EPG</button>
-            <button id="btn-report-channel" class="ctrl-btn" title="Raportează canal nefuncțional">⚠</button>
-            <button id="btn-aspect" class="ctrl-btn" title="Raport Imagine / Aspect Ratio (Fit, Fill, Zoom, 4:3)">
+            <button id="btn-server" class="ctrl-btn ctrl-pill-btn ctrl-secondary-opt hidden" title="Schimbă Server Stream / Rezoluție">S1</button>
+            <button id="btn-quality" class="ctrl-btn ctrl-pill-btn ctrl-secondary-opt hidden" title="Calitate Video (Auto / 1080p / 720p)">📶 Auto</button>
+            <button id="btn-audio-track" class="ctrl-btn ctrl-pill-btn ctrl-secondary-opt hidden" title="Alege Pistă Audio">🎵 Audio</button>
+            <button id="btn-subtitles" class="ctrl-btn ctrl-pill-btn ctrl-secondary-opt hidden" title="Alege Subtitrare (CC)">CC</button>
+            <button id="btn-player-epg" class="ctrl-btn ctrl-pill-btn ctrl-secondary-opt" title="Ghid TV / Program EPG (G)">📅 EPG</button>
+            <button id="btn-report-channel" class="ctrl-btn ctrl-secondary-opt" title="Raportează canal nefuncțional">⚠</button>
+            <button id="btn-aspect" class="ctrl-btn ctrl-secondary-opt" title="Raport Imagine / Aspect Ratio (Fit, Fill, Zoom, 4:3)">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
                 <path d="M19 12h-2v3h-3v2h5v-5zM7 9h3V7H5v5h2V9zm14-6H3c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16.01H3V4.99h18v14.02z"/>
               </svg>
             </button>
-            <button id="btn-stats" class="ctrl-btn" title="Statistici pentru pasionați (Stats for nerds)">
+            <button id="btn-stats" class="ctrl-btn ctrl-secondary-opt" title="Statistici pentru pasionați (Stats for nerds)">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
                 <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/>
               </svg>
             </button>
-            <button id="btn-pip" class="ctrl-btn" title="Picture in Picture">
+            <button id="btn-pip" class="ctrl-btn ctrl-secondary-opt" title="Picture in Picture">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
                 <path d="M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z"/>
               </svg>
             </button>
+            <button id="btn-player-more" class="ctrl-btn ctrl-mobile-more" title="Opțiuni (Calitate, Audio, EPG)">⚙️</button>
             <button id="btn-fullscreen" class="ctrl-btn" title="Ecran Complet (F)">⛶</button>
           </div>
         </div>
@@ -310,7 +317,51 @@
         <!-- VOD Cards Grid -->
         <div class="vod-grid-container" id="vod-grid-container"></div>
       </section>
+
+      <!-- Filme & Seriale On-Demand Section (Apple Glassmorphism / tvOS) -->
+      <section class="movies-section hidden" id="movies-section">
+        <div class="movies-ambient-glow" aria-hidden="true"></div>
+
+        <!-- Hero Banner (40% screen) -->
+        <div class="movies-hero" id="movies-hero">
+          <div class="movies-hero-backdrop" id="movies-hero-backdrop"></div>
+          <div class="movies-hero-scrim"></div>
+          <div class="movies-hero-content">
+            <div class="movies-hero-badges">
+              <span class="glass-pill glass-pill-accent">★ RECOMANDAT</span>
+              <span class="glass-pill" id="movies-hero-year">2025</span>
+              <span class="glass-pill" id="movies-hero-rating">★ 8.8</span>
+              <span class="glass-pill" id="movies-hero-genre">Sci-Fi • Thriller</span>
+            </div>
+            <h1 class="movies-hero-title" id="movies-hero-title">Severance</h1>
+            <p class="movies-hero-desc" id="movies-hero-desc">Angajații unei corporații misterioase își separă chirurgical amintirile profesionale de cele personale.</p>
+            <div class="movies-hero-actions">
+              <button id="btn-movies-hero-play" class="glass-btn-primary" type="button">
+                <span>▶ Redă</span>
+                <span class="coming-soon-chip">În curând disponibil</span>
+              </button>
+              <button id="btn-movies-hero-list" class="glass-btn-secondary" type="button">+ Lista Mea</button>
+              <button id="btn-movies-hero-info" class="glass-btn-secondary" type="button">ⓘ Detalii</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Horizontal Swimlanes -->
+        <div class="movies-swimlanes" id="movies-swimlanes">
+          <!-- Populated dynamically by movies-module -->
+        </div>
+      </section>
     </main>
+
+    <!-- Filme & Seriale Glassmorphism Details Modal -->
+    <div id="movies-modal" class="modal glass-modal hidden">
+      <div class="modal-content glass-modal-dialog">
+        <button id="btn-close-movies-modal" class="glass-modal-close" type="button" title="Închide">&times;</button>
+        <div id="movies-modal-body" class="movies-modal-body">
+          <!-- Dynamic Details: Synopsis, Seasons & Episodes, Play, Surse / Calitate -->
+        </div>
+      </div>
+    </div>
 
     <!-- VOD Details Modal (Episodes & Movie Info) -->
     <div id="vod-modal" class="modal hidden">
@@ -360,7 +411,8 @@
             </ul>
           </div>
         </div>
-        <div class="modal-footer">
+        <div class="modal-footer" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <button id="btn-about" class="btn-header-nav" type="button" title="Despre FloLite (Versiune &amp; Diagnostic)">ℹ️ Despre &amp; Versiune</button>
           <button id="btn-save-settings" class="btn-primary">Salvează și Închide</button>
         </div>
       </div>
@@ -583,6 +635,6 @@
   <script src="/vendor/hls.min.js" defer></script>
   <script src="/vendor/mpegts.min.js" defer></script>
   <script src="/vendor/qr.js" defer></script>
-  <script src="/web-player.js?v=510" defer></script>
+  <script src="/web-player.js?v=520" defer></script>
 </body>
 </html>

@@ -212,19 +212,29 @@ function updateLicenseHeaderUI(lic) {
   currentLicenseInfo = lic;
   const btn = document.getElementById('btn-license-status');
   const txt = document.getElementById('lic-pill-text');
+  const badge = document.getElementById('lic-pill-badge');
   if (!btn || !txt || !lic) return;
   const code = lic.account_code || lic.pairing_code || '--';
   localStorage.setItem('flolite_account_code', code);
   if (lic.identifier) localStorage.setItem('flolite_account_ident', lic.identifier);
 
+  if (badge) badge.className = 'lic-plan-badge';
   if (lic.licensed) {
     btn.classList.remove('expired');
-    if (lic.status === 'trial_pending') txt.textContent = `Trial 48h • #${code}`;
-    else if (lic.status === 'trial') txt.textContent = `Trial ${lic.hours_left}h ${lic.mins_left}m • #${code}`;
-    else txt.textContent = `${lic.plan === 'solo' ? 'Solo' : 'Family'} ${lic.days_left}z • #${code}`;
+    if (lic.status === 'trial_pending' || lic.status === 'trial') {
+      if (badge) { badge.textContent = 'Trial'; badge.classList.add('trial'); }
+      txt.textContent = lic.status === 'trial_pending'
+        ? `#${code}`
+        : `${lic.hours_left}h ${lic.mins_left}m`;
+    } else {
+      const isSolo = lic.plan === 'solo';
+      if (badge) { badge.textContent = isSolo ? 'Solo' : 'Family'; badge.classList.add(isSolo ? 'solo' : 'family'); }
+      txt.textContent = `${lic.days_left}z • #${code}`;
+    }
   } else {
     btn.classList.add('expired');
-    txt.textContent = `Expirat • #${code}`;
+    if (badge) { badge.textContent = 'Expirat'; badge.classList.add('expired'); }
+    txt.textContent = `#${code}`;
   }
 }
 
@@ -811,8 +821,11 @@ const dom = {
   channelsSection: document.getElementById('channels-section'),
   channelCounter: document.getElementById('channel-counter'),
   btnModeTv: document.getElementById('btn-mode-tv'),
+  btnModeMovies: document.getElementById('btn-mode-movies'),
   btnModeRadio: document.getElementById('btn-mode-radio'),
   btnModeVod: document.getElementById('btn-mode-vod'),
+  headerSearchRow: document.getElementById('header-search-row'),
+  moviesSection: document.getElementById('movies-section'),
   vodSection: document.getElementById('vod-section'),
   vodNowWatchingBar: document.getElementById('vod-now-watching-bar'),
   nowWatchingTitle: document.getElementById('now-watching-title'),
@@ -841,6 +854,10 @@ const dom = {
   btnQuality: document.getElementById('btn-quality'),
   btnAudioTrack: document.getElementById('btn-audio-track'),
   btnSubtitles: document.getElementById('btn-subtitles'),
+  btnPlayerMore: document.getElementById('btn-player-more'),
+  playerMoreMenu: document.getElementById('player-more-menu'),
+  playerMoreList: document.getElementById('player-more-list'),
+  btnClosePlayerMore: document.getElementById('btn-close-player-more'),
   trackPickerMenu: document.getElementById('track-picker-menu'),
   trackPickerTitle: document.getElementById('track-picker-title'),
   trackPickerList: document.getElementById('track-picker-list'),
@@ -919,20 +936,45 @@ async function init() {
   }
 }
 
-// Switch Mode (TV / Radio / VOD)
+// Switch Mode (TV / Movies / Radio / VOD)
 function switchMode(mode, playTarget = true) {
   state.currentMode = mode;
   localStorage.setItem('flolite_last_mode', mode);
 
+  if (dom.btnModeTv) dom.btnModeTv.classList.toggle('active', mode === 'tv');
+  if (dom.btnModeMovies) dom.btnModeMovies.classList.toggle('active', mode === 'movies');
+  if (dom.btnModeVod) dom.btnModeVod.classList.toggle('active', mode === 'vod');
+  if (dom.btnModeRadio) dom.btnModeRadio.classList.toggle('active', mode === 'radio');
+
+  if (dom.headerSearchRow) {
+    dom.headerSearchRow.classList.toggle('hidden', mode === 'movies' || mode === 'vod');
+  }
+
+  if (mode === 'movies') {
+    if (dom.mainContent) {
+      dom.mainContent.classList.add('mode-movies');
+      dom.mainContent.classList.remove('mode-tv', 'mode-radio', 'mode-vod', 'vod-playing');
+    }
+    destroyActivePlayers();
+    dom.video.pause();
+    if (dom.youtubePlayer) { dom.youtubePlayer.src = ''; dom.youtubePlayer.classList.add('hidden'); }
+    state.isVodPlaying = false;
+    if (dom.radioBackdrop) dom.radioBackdrop.classList.add('hidden');
+    if (dom.playerSection) dom.playerSection.classList.add('hidden');
+    if (dom.channelsSection) dom.channelsSection.classList.add('hidden');
+    if (dom.vodSection) dom.vodSection.classList.add('hidden');
+    if (dom.moviesSection) dom.moviesSection.classList.remove('hidden');
+    renderMoviesShowcase();
+    return;
+  }
+
+  if (dom.moviesSection) dom.moviesSection.classList.add('hidden');
+
   if (mode === 'vod') {
     if (dom.mainContent) {
       dom.mainContent.classList.add('mode-vod');
-      dom.mainContent.classList.remove('mode-tv', 'mode-radio');
+      dom.mainContent.classList.remove('mode-tv', 'mode-radio', 'mode-movies');
     }
-
-    dom.btnModeVod.classList.add('active');
-    dom.btnModeTv.classList.remove('active');
-    dom.btnModeRadio.classList.remove('active');
 
     dom.channelsSection.classList.add('hidden');
     dom.vodSection.classList.remove('hidden');
@@ -961,7 +1003,7 @@ function switchMode(mode, playTarget = true) {
 
   // TV or Radio mode
   if (dom.mainContent) {
-    dom.mainContent.classList.remove('mode-vod', 'vod-playing');
+    dom.mainContent.classList.remove('mode-vod', 'vod-playing', 'mode-movies');
     dom.mainContent.classList.add(mode === 'tv' ? 'mode-tv' : 'mode-radio');
   }
 
@@ -979,16 +1021,6 @@ function switchMode(mode, playTarget = true) {
   state.isVodPlaying = false;
 
   state.currentCategory = 'TOATE';
-
-  if (mode === 'tv') {
-    dom.btnModeTv.classList.add('active');
-    dom.btnModeRadio.classList.remove('active');
-    dom.btnModeVod.classList.remove('active');
-  } else {
-    dom.btnModeRadio.classList.add('active');
-    dom.btnModeTv.classList.remove('active');
-    dom.btnModeVod.classList.remove('active');
-  }
 
   buildCategories();
   filterAndRenderChannels();
@@ -2700,9 +2732,21 @@ function updateStatsHUD() {
 // UI Event Listeners
 function setupEventListeners() {
   dom.btnModeTv.addEventListener('click', () => switchMode('tv'));
+  if (dom.btnModeMovies) dom.btnModeMovies.addEventListener('click', () => switchMode('movies'));
   dom.btnModeRadio.addEventListener('click', () => switchMode('radio'));
   if (dom.btnModeVod) {
     dom.btnModeVod.addEventListener('click', () => switchMode('vod'));
+  }
+  if (dom.btnPlayerMore) {
+    dom.btnPlayerMore.addEventListener('click', (e) => {
+      e.stopPropagation();
+      togglePlayerMoreMenu();
+    });
+  }
+  if (dom.btnClosePlayerMore) {
+    dom.btnClosePlayerMore.addEventListener('click', () => {
+      if (dom.playerMoreMenu) dom.playerMoreMenu.classList.add('hidden');
+    });
   }
 
   if (dom.tabVodCartoonix) {
@@ -3153,16 +3197,23 @@ function setupSettings() {
 function setupKeyboardShortcuts() {
   window.addEventListener('keydown', (e) => {
     const activeEl = document.activeElement;
-    // If typing in input, don't intercept navigation
+    // If typing in any input/textarea/select or contenteditable (including Trial/Account auth inputs), don't intercept shortcuts
     if (
-      activeEl === dom.searchInput ||
-      activeEl === dom.customProxyInput ||
-      activeEl === dom.vodSearchInput ||
-      activeEl === dom.epgSearchInput
+      activeEl && (
+        activeEl.tagName === 'INPUT' ||
+        activeEl.tagName === 'TEXTAREA' ||
+        activeEl.tagName === 'SELECT' ||
+        activeEl.isContentEditable
+      )
     ) {
       if (e.key === 'Escape') {
         activeEl.blur();
       }
+      return;
+    }
+
+    const licOverlay = document.getElementById('web-license-overlay');
+    if (licOverlay && !licOverlay.classList.contains('hidden')) {
       return;
     }
 
@@ -4458,6 +4509,225 @@ function setupEpgGuide() {
       }
     });
   }
+}
+
+// ============================================================
+// Mobile Adaptive Player More Menu
+// ============================================================
+function togglePlayerMoreMenu() {
+  if (!dom.playerMoreMenu || !dom.playerMoreList) return;
+  const isHidden = dom.playerMoreMenu.classList.contains('hidden');
+  if (!isHidden) {
+    dom.playerMoreMenu.classList.add('hidden');
+    return;
+  }
+  const items = [
+    { el: dom.btnQuality, label: '📶 Calitate Video', val: dom.btnQuality ? dom.btnQuality.textContent : 'Auto' },
+    { el: dom.btnAudioTrack, label: '🎵 Pistă Audio', val: dom.btnAudioTrack ? dom.btnAudioTrack.textContent : 'Audio' },
+    { el: dom.btnSubtitles, label: '💬 Subtitrare', val: dom.btnSubtitles ? dom.btnSubtitles.textContent : 'CC' },
+    { el: dom.btnServer, label: '🌐 Server Stream', val: dom.btnServer ? dom.btnServer.textContent : 'S1' },
+    { el: dom.btnPlayerEpg, label: '📅 Ghid TV / EPG', val: 'Program', always: true },
+    { el: dom.btnAspect, label: '📐 Raport Imagine', val: 'Aspect', always: true },
+    { el: dom.btnStats, label: '📊 Statistici Flux', val: 'Info', always: true },
+    { el: dom.btnReportChannel, label: '⚠ Raportează Canal', val: 'Sesizare', always: true },
+  ];
+  dom.playerMoreList.innerHTML = '';
+  items.forEach(item => {
+    if (!item.el) return;
+    if (!item.always && item.el.classList.contains('hidden')) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'player-more-item';
+    btn.innerHTML = `<span>${item.label}</span><span style="color:#00e5ff;font-size:11px;">${item.val}</span>`;
+    btn.onclick = () => {
+      dom.playerMoreMenu.classList.add('hidden');
+      item.el.click();
+    };
+    dom.playerMoreList.appendChild(btn);
+  });
+  dom.playerMoreMenu.classList.remove('hidden');
+}
+
+// ============================================================
+// Filme & Seriale On-Demand (Apple Glassmorphism / tvOS)
+// ============================================================
+const MOVIES_PLACEHOLDER_CATALOG = [
+  { id: 'mv-severance', type: 'series', title: 'Severance', year: 2025, rating: '8.8', genre: 'Sci-Fi • Thriller', progress: 65, lane: 'continue', grad: 'linear-gradient(155deg, #1e3a8a, #0f172a)', synopsis: 'Angajații unei corporații misterioase își separă chirurgical amintirile profesionale de cele personale, descoperind treptat adevărul din spatele procedurii.', seasons: { 1: ['Ep. 1: Good News About Hell', 'Ep. 2: Half Loop', 'Ep. 3: In Perpetuity'], 2: ['Ep. 1: Hello, Ms. Cobel', 'Ep. 2: Goodbye, Mrs. Selvig'] } },
+  { id: 'mv-dune2', type: 'movie', title: 'Dune: Partea II', year: 2024, rating: '8.6', genre: 'SF • Aventură', progress: 42, lane: 'continue', grad: 'linear-gradient(155deg, #92400e, #1c1917)', synopsis: 'Paul Atreides se unește cu Chani și cu fremenii pentru a porni războiul de răzbunare împotriva conspiratorilor care i-au distrus familia.' },
+  { id: 'mv-silo', type: 'series', title: 'Silo', year: 2024, rating: '8.2', genre: 'Dramă • Distopie', progress: 25, lane: 'continue', grad: 'linear-gradient(155deg, #334155, #090d16)', synopsis: 'Într-un viitor toxic, ultimele zece mii de suflete trăiesc într-un siloz uriaș subteran, guvernat de reguli stricte menite să le protejeze.' },
+  { id: 'mv-oppenheimer', type: 'movie', title: 'Oppenheimer', year: 2023, rating: '8.4', genre: 'Biografic • Istoric', lane: 'popular', grad: 'linear-gradient(155deg, #b91c1c, #18181b)', synopsis: 'Povestea fizicianului J. Robert Oppenheimer și rolul său decisiv în dezvoltarea primei arme nucleare în cadrul Proiectului Manhattan.' },
+  { id: 'mv-interstellar', type: 'movie', title: 'Interstellar', year: 2014, rating: '8.7', genre: 'Sci-Fi • Dramă', lane: 'popular', grad: 'linear-gradient(155deg, #0f766e, #090d16)', synopsis: 'O echipă de exploratori călătorește printr-o gaură de vierme în spațiu în încercarea de a asigura supraviețuirea omenirii.' },
+  { id: 'mv-gladiator2', type: 'movie', title: 'Gladiator II', year: 2024, rating: '7.5', genre: 'Acțiune • Istoric', lane: 'popular', grad: 'linear-gradient(155deg, #7c2d12, #0f172a)', synopsis: 'După ce casa îi este cucerită de împărații tirani ai Romei, Lucius este forțat să intre în Colosseum și să lupte pentru onoarea Romei.' },
+  { id: 'mv-darkmatter', type: 'series', title: 'Dark Matter', year: 2024, rating: '7.9', genre: 'Sci-Fi • Mister', lane: 'trending', grad: 'linear-gradient(155deg, #4c1d95, #090d16)', synopsis: 'Un fizician este răpit într-o versiune alternativă a propriei vieți și trebuie să lupte prin multivers pentru a se întoarce la familia sa.' },
+  { id: 'mv-thebear', type: 'series', title: 'The Bear', year: 2024, rating: '8.6', genre: 'Dramă • Comedie', lane: 'trending', grad: 'linear-gradient(155deg, #0369a1, #0f172a)', synopsis: 'Un tânăr chef din lumea restaurantelor fine se întoarce la Chicago pentru a conduce micul local de sandvișuri al familiei.' },
+  { id: 'mv-foundation', type: 'series', title: 'Foundation', year: 2024, rating: '7.7', genre: 'Sci-Fi • Epic', lane: 'trending', grad: 'linear-gradient(155deg, #1d4ed8, #020617)', synopsis: 'O bandă de exilați descoperă că singura modalitate de a salva Imperiul Galactic de la distrugere este să sfideze împăratul.' },
+  { id: 'mv-flow', type: 'movie', title: 'Flow', year: 2024, rating: '8.0', genre: 'Animație • Aventură', lane: 'recent', grad: 'linear-gradient(155deg, #047857, #0f172a)', synopsis: 'O pisică solitară își găsește refugiul pe o barcă alături de alte animale după ce lumea este cuprinsă de un potop uriaș.' },
+  { id: 'mv-anora', type: 'movie', title: 'Anora', year: 2024, rating: '7.8', genre: 'Dramă • Comedie', lane: 'recent', grad: 'linear-gradient(155deg, #be185d, #111827)', synopsis: 'O poveste intensă despre o tânără din Brooklyn a cărei căsătorie impulsivă cu fiul unui oligarh declanșează o urmărire haotică.' },
+  { id: 'mv-penguin', type: 'series', title: 'The Penguin', year: 2024, rating: '8.7', genre: 'Crimă • Dramă', lane: 'recent', grad: 'linear-gradient(155deg, #3f3f46, #09090b)', synopsis: 'Ascensiunea lui Oz Cobb în lumea interlopă a orașului Gotham după evenimentele catastrofale din The Batman.' },
+];
+
+let moviesHeroItem = MOVIES_PLACEHOLDER_CATALOG[0];
+
+function getMoviesMyList() {
+  try { return JSON.parse(localStorage.getItem('flolite_movies_mylist') || '[]'); } catch { return []; }
+}
+
+function toggleMoviesMyList(id) {
+  const list = getMoviesMyList();
+  const idx = list.indexOf(id);
+  if (idx >= 0) list.splice(idx, 1);
+  else list.push(id);
+  localStorage.setItem('flolite_movies_mylist', JSON.stringify(list));
+  return list.includes(id);
+}
+
+function renderMoviesShowcase() {
+  const swimEl = document.getElementById('movies-swimlanes');
+  if (!swimEl) return;
+
+  const h = moviesHeroItem;
+  const heroBg = document.getElementById('movies-hero-backdrop');
+  const heroTitle = document.getElementById('movies-hero-title');
+  const heroDesc = document.getElementById('movies-hero-desc');
+  const heroYear = document.getElementById('movies-hero-year');
+  const heroRating = document.getElementById('movies-hero-rating');
+  const heroGenre = document.getElementById('movies-hero-genre');
+  const btnHeroPlay = document.getElementById('btn-movies-hero-play');
+  const btnHeroList = document.getElementById('btn-movies-hero-list');
+  const btnHeroInfo = document.getElementById('btn-movies-hero-info');
+
+  if (heroBg) heroBg.style.background = h.grad;
+  if (heroTitle) heroTitle.textContent = h.title;
+  if (heroDesc) heroDesc.textContent = h.synopsis;
+  if (heroYear) heroYear.textContent = String(h.year);
+  if (heroRating) heroRating.textContent = `★ ${h.rating}`;
+  if (heroGenre) heroGenre.textContent = h.genre;
+
+  const updateHeroListBtn = () => {
+    if (!btnHeroList) return;
+    const inList = getMoviesMyList().includes(h.id);
+    btnHeroList.textContent = inList ? '✓ În Lista Mea' : '+ Lista Mea';
+  };
+  updateHeroListBtn();
+
+  if (btnHeroPlay) btnHeroPlay.onclick = () => showAspectToast('🎬 Modul Filme & Seriale: În curând disponibil');
+  if (btnHeroList) btnHeroList.onclick = () => { toggleMoviesMyList(h.id); updateHeroListBtn(); };
+  if (btnHeroInfo) btnHeroInfo.onclick = () => openMovieDetailsModal(h);
+
+  const lanes = [
+    { key: 'continue', title: '⏱️ Continuă vizionarea', items: MOVIES_PLACEHOLDER_CATALOG.filter(x => x.progress) },
+    { key: 'popular', title: '🔥 Filme Populare', items: MOVIES_PLACEHOLDER_CATALOG.filter(x => x.lane === 'popular' || (x.type === 'movie' && !x.progress)) },
+    { key: 'trending', title: '📈 Seriale în Tendințe', items: MOVIES_PLACEHOLDER_CATALOG.filter(x => x.lane === 'trending' || x.type === 'series') },
+    { key: 'recent', title: '✨ Adăugate Recent', items: MOVIES_PLACEHOLDER_CATALOG.filter(x => x.lane === 'recent') },
+  ];
+
+  swimEl.innerHTML = '';
+  lanes.forEach(lane => {
+    const sec = document.createElement('div');
+    sec.className = 'movie-lane';
+    const h3 = document.createElement('h3');
+    h3.className = 'movie-lane-title';
+    h3.textContent = lane.title;
+    sec.appendChild(h3);
+
+    const row = document.createElement('div');
+    row.className = 'movie-lane-row';
+    lane.items.forEach(item => {
+      const card = document.createElement('div');
+      card.className = 'movie-card';
+      card.innerHTML = `
+        <div class="movie-poster" style="background:${item.grad}">
+          <span class="movie-poster-badge">${item.type === 'series' ? 'SERIAL' : 'FILM'} • ★${item.rating}</span>
+          <div class="movie-poster-title">${item.title}</div>
+          <div class="movie-poster-meta">${item.year} • ${item.genre.split('•')[0].trim()}</div>
+          ${item.progress ? `<div class="movie-progress-track"><div class="movie-progress-fill" style="width:${item.progress}%"></div></div>` : ''}
+        </div>
+      `;
+      card.onclick = () => openMovieDetailsModal(item);
+      row.appendChild(card);
+    });
+    sec.appendChild(row);
+    swimEl.appendChild(sec);
+  });
+}
+
+function openMovieDetailsModal(item) {
+  const modal = document.getElementById('movies-modal');
+  const body = document.getElementById('movies-modal-body');
+  const closeBtn = document.getElementById('btn-close-movies-modal');
+  if (!modal || !body) return;
+
+  const isSeries = item.type === 'series' && item.seasons;
+  const seasonKeys = isSeries ? Object.keys(item.seasons) : [];
+  let activeSeason = seasonKeys[0] || '1';
+
+  const renderModalContent = () => {
+    const inList = getMoviesMyList().includes(item.id);
+    const episodesHtml = isSeries ? `
+      <div class="season-pills">
+        ${seasonKeys.map(s => `<button type="button" class="season-pill ${s === activeSeason ? 'active' : ''}" data-season="${s}">Sezonul ${s}</button>`).join('')}
+      </div>
+      <div class="episode-glass-list">
+        ${(item.seasons[activeSeason] || []).map((ep, idx) => `
+          <div class="episode-glass-row">
+            <span><strong>${idx + 1}.</strong> ${ep}</span>
+            <button type="button" class="glass-btn-secondary movie-ep-play" style="padding:6px 12px;font-size:12px;">▶ Redă</button>
+          </div>
+        `).join('')}
+      </div>
+    ` : '';
+
+    body.innerHTML = `
+      <div class="movies-modal-hero">
+        <div class="movies-modal-poster" style="background:${item.grad}">
+          <span>${item.title}</span>
+        </div>
+        <div class="movies-modal-info">
+          <div class="movies-hero-badges">
+            <span class="glass-pill">${item.year}</span>
+            <span class="glass-pill">★ ${item.rating}</span>
+            <span class="glass-pill">${item.genre}</span>
+          </div>
+          <h2>${item.title}</h2>
+          <p class="movies-modal-synopsis">${item.synopsis}</p>
+          <div class="movies-hero-actions">
+            <button id="btn-modal-movie-play" type="button" class="glass-btn-primary">
+              <span>▶ Redă</span>
+              <span class="coming-soon-chip">În curând disponibil</span>
+            </button>
+            <button id="btn-modal-movie-sources" type="button" class="glass-btn-secondary">⚡ Surse / Calitate</button>
+            <button id="btn-modal-movie-list" type="button" class="glass-btn-secondary">${inList ? '✓ În Lista Mea' : '+ Lista Mea'}</button>
+          </div>
+          <div id="movie-sources-panel" class="sources-plug-panel hidden">
+            <strong>🔌 Arhitectură Plug &amp; Play pregătită:</strong>
+            <div style="margin-top:6px;color:#cbd5e1;">• Provideri Streaming: Stremio Addons / Debrid / HLS Direct (Neconectat)</div>
+            <div style="margin-top:4px;color:#cbd5e1;">• Subtitrări: Suport automat <code>.srt</code> / <code>.vtt</code> (RO / EN)</div>
+          </div>
+        </div>
+      </div>
+      ${episodesHtml}
+    `;
+
+    const playBtn = document.getElementById('btn-modal-movie-play');
+    if (playBtn) playBtn.onclick = () => showAspectToast('🎬 Redare Filme & Seriale: În curând disponibil');
+    const srcBtn = document.getElementById('btn-modal-movie-sources');
+    const srcPanel = document.getElementById('movie-sources-panel');
+    if (srcBtn && srcPanel) srcBtn.onclick = () => srcPanel.classList.toggle('hidden');
+    const listBtn = document.getElementById('btn-modal-movie-list');
+    if (listBtn) listBtn.onclick = () => { toggleMoviesMyList(item.id); renderModalContent(); };
+
+    body.querySelectorAll('.season-pill').forEach(pill => {
+      pill.onclick = () => { activeSeason = pill.dataset.season; renderModalContent(); };
+    });
+    body.querySelectorAll('.movie-ep-play').forEach(btn => {
+      btn.onclick = () => showAspectToast('🎬 Redare episod: În curând disponibil');
+    });
+  };
+
+  renderModalContent();
+  if (closeBtn) closeBtn.onclick = () => modal.classList.add('hidden');
+  modal.onclick = (e) => { if (e.target === modal) modal.classList.add('hidden'); };
+  modal.classList.remove('hidden');
 }
 
 // Start

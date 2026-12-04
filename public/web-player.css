@@ -2929,3 +2929,600 @@ body {
 .vod-continue-card:hover { border-color: #00e5ff; }
 .vod-continue-bar { height: 3px; background: #1e293b; border-radius: 2px; margin-top: 6px; overflow: hidden; }
 .vod-continue-bar > div { height: 100%; background: #00e5ff; }
+
+/* ============================================================
+   v5.2 Refactor: Clean Header + Content Nav Bar + Mobile Adaptive Player
+   ============================================================ */
+.header-admin-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.lic-plan-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  background: rgba(0, 229, 255, 0.2);
+  color: #00e5ff;
+  border: 1px solid rgba(0, 229, 255, 0.45);
+}
+.lic-plan-badge.family {
+  background: rgba(34, 197, 94, 0.22);
+  color: #4ade80;
+  border-color: rgba(34, 197, 94, 0.5);
+}
+.lic-plan-badge.solo {
+  background: rgba(56, 189, 248, 0.22);
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.5);
+}
+.lic-plan-badge.trial {
+  background: rgba(250, 204, 21, 0.2);
+  color: #fde047;
+  border-color: rgba(250, 204, 21, 0.5);
+}
+.lic-plan-badge.expired {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.5);
+}
+
+/* Desktop Sub-Header Content Navigation Bar */
+.content-nav-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.content-nav-bar::-webkit-scrollbar { display: none; }
+
+.btn-content-nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 15px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  color: #94a3b8;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.btn-content-nav:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff;
+  border-color: rgba(0, 229, 255, 0.45);
+}
+.btn-content-nav.active {
+  background: var(--accent-cyan);
+  color: #04121f;
+  border-color: var(--accent-cyan);
+  font-weight: 800;
+  box-shadow: 0 0 14px rgba(0, 229, 255, 0.35);
+}
+.btn-content-nav.btn-nav-glass.active {
+  background: rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
+}
+
+/* Mobile Adaptive Player Controls */
+.ctrl-mobile-more {
+  display: none;
+}
+
+.player-more-menu {
+  position: absolute;
+  bottom: 62px;
+  right: 12px;
+  width: 220px;
+  background: rgba(15, 23, 42, 0.92);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  padding: 8px;
+  z-index: 35;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+}
+.player-more-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #cbd5e1;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  margin-bottom: 6px;
+}
+.player-more-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.player-more-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid transparent;
+  color: #f8fafc;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.player-more-item:hover {
+  background: rgba(0, 229, 255, 0.16);
+  border-color: rgba(0, 229, 255, 0.4);
+}
+
+@media (pointer: coarse) {
+  #volume-slider { display: none !important; }
+}
+
+@media (max-width: 768px) {
+  .app-layout {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+  .content-nav-bar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 220;
+    background: rgba(10, 14, 24, 0.94);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+    justify-content: space-around;
+    gap: 2px;
+  }
+  .btn-content-nav {
+    flex: 1;
+    flex-direction: column;
+    height: auto;
+    padding: 5px 2px;
+    gap: 3px;
+    background: transparent;
+    border: none;
+    border-radius: 10px;
+    min-width: 0;
+  }
+  .btn-content-nav .btn-nav-icon { font-size: 17px; line-height: 1; }
+  .btn-content-nav .btn-nav-text {
+    font-size: 10px;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+  .btn-content-nav.active {
+    background: rgba(0, 229, 255, 0.14);
+    color: #00e5ff;
+    box-shadow: none;
+  }
+  .btn-content-nav.btn-nav-glass.active {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow: none;
+  }
+
+  /* Adaptive Player Controls on Mobile */
+  #volume-slider { display: none !important; }
+  .ctrl-secondary-opt { display: none !important; }
+  .ctrl-mobile-more { display: flex !important; margin-left: auto; }
+  .player-controls-bar {
+    padding: 10px 12px;
+    gap: 10px;
+    justify-content: space-between;
+  }
+  .ctrl-btn {
+    width: 42px;
+    height: 42px;
+    font-size: 17px;
+    border-radius: 12px;
+  }
+}
+
+/* ============================================================
+   New Pillar: Filme & Seriale (Apple Glassmorphism / tvOS)
+   ============================================================ */
+.main-content.mode-movies {
+  display: block;
+  overflow-y: auto;
+  padding: 0;
+  background: linear-gradient(160deg, #090d16 0%, #101728 50%, #070a12 100%);
+}
+
+.movies-section {
+  position: relative;
+  min-height: 100%;
+  padding: 18px 24px 48px;
+  overflow-x: hidden;
+}
+
+.movies-ambient-glow {
+  position: absolute;
+  top: -120px;
+  left: 20%;
+  width: 60%;
+  height: 360px;
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.22) 0%, rgba(56, 189, 248, 0.12) 45%, transparent 75%);
+  filter: blur(60px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.movies-hero {
+  position: relative;
+  min-height: 340px;
+  height: 40vh;
+  max-height: 440px;
+  border-radius: 24px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(18, 22, 33, 0.65);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: flex-end;
+  margin-bottom: 28px;
+  z-index: 1;
+}
+
+.movies-hero-backdrop {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(125deg, #1e293b 0%, #312e81 45%, #0f172a 100%);
+  background-size: cover;
+  background-position: center;
+  opacity: 0.72;
+  transition: transform 0.6s ease;
+}
+
+.movies-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(9, 13, 22, 0.95) 8%, rgba(9, 13, 22, 0.55) 55%, rgba(9, 13, 22, 0.2) 100%);
+}
+
+.movies-hero-content {
+  position: relative;
+  z-index: 2;
+  padding: 28px 32px;
+  max-width: 680px;
+}
+
+.movies-hero-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.glass-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.glass-pill-accent {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+.movies-hero-title {
+  margin: 0 0 10px;
+  font-size: clamp(24px, 3.4vw, 40px);
+  font-weight: 800;
+  letter-spacing: -0.6px;
+  color: #ffffff;
+}
+
+.movies-hero-desc {
+  margin: 0 0 18px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: rgba(226, 232, 240, 0.85);
+}
+
+.movies-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.glass-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 20px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.92);
+  color: #0b0f19;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+}
+.glass-btn-primary:hover {
+  transform: scale(1.03);
+  background: #ffffff;
+}
+
+.coming-soon-chip {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.12);
+  color: #334155;
+}
+
+.glass-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 18px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+.glass-btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.18);
+  transform: scale(1.02);
+}
+
+.movies-swimlanes {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+.movie-lane-title {
+  margin: 0 0 12px;
+  font-size: 17px;
+  font-weight: 700;
+  color: #f8fafc;
+  letter-spacing: -0.2px;
+}
+
+.movie-lane-row {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  padding: 4px 2px 10px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+
+.movie-card {
+  position: relative;
+  flex: 0 0 165px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+.movie-card:hover {
+  transform: translateY(-4px) scale(1.03);
+  border-color: rgba(255, 255, 255, 0.42);
+  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.5);
+}
+
+.movie-poster {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 12px;
+  color: #fff;
+}
+.movie-poster-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 3px 7px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 800;
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.movie-poster-title {
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.25;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+}
+.movie-poster-meta {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.78);
+  margin-top: 3px;
+}
+
+.movie-progress-track {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.2);
+}
+.movie-progress-fill {
+  height: 100%;
+  background: #ffffff;
+  border-radius: 0 2px 2px 0;
+}
+
+/* Glassmorphism Details Modal */
+.glass-modal {
+  background: rgba(5, 8, 15, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.glass-modal-dialog {
+  position: relative;
+  width: min(820px, 94vw);
+  max-height: 88vh;
+  overflow-y: auto;
+  border-radius: 24px;
+  background: rgba(18, 22, 33, 0.78);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65);
+  padding: 24px;
+  color: #f8fafc;
+}
+
+.glass-modal-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 18px;
+  cursor: pointer;
+  z-index: 3;
+}
+
+.movies-modal-hero {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  margin-bottom: 20px;
+}
+.movies-modal-poster {
+  flex: 0 0 150px;
+  aspect-ratio: 2 / 3;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  display: flex;
+  align-items: flex-end;
+  padding: 12px;
+  font-weight: 800;
+  font-size: 14px;
+}
+.movies-modal-info h2 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 800;
+}
+.movies-modal-synopsis {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: rgba(226, 232, 240, 0.88);
+  margin: 10px 0 16px;
+}
+.season-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 10px;
+}
+.season-pill {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.season-pill.active {
+  background: #ffffff;
+  color: #0b0f19;
+}
+.episode-glass-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.episode-glass-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.sources-plug-panel {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 13px;
+}
+
+@media (max-width: 768px) {
+  .movies-section { padding: 12px 14px 32px; }
+  .movies-hero { min-height: 280px; height: auto; border-radius: 18px; }
+  .movies-hero-content { padding: 18px; }
+  .movie-card { flex: 0 0 135px; border-radius: 14px; }
+  .movies-modal-hero { flex-direction: column; }
+  .movies-modal-poster { width: 130px; }
+}

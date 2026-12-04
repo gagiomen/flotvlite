@@ -8,19 +8,19 @@ export async function onRequestGet(context) {
   const origin = new URL(context.request.url).origin;
   return jsonResponse({
     tv: {
-      versionCode: 510,
-      versionName: "5.1.0-TV",
+      versionCode: 520,
+      versionName: "5.2.0-TV",
       apkUrl: `${origin}/FloLite-TV-v5.0.apk`,
-      changelog: "Pachet Family 5 dispozitive + Cloud Sync, prețuri în LEI (Solo 19 lei / Family 29 lei), interfață gate & navigare D-pad optimizată.",
+      changelog: "Arhitectură modulară cu secțiune nouă Filme & Seriale (Apple Glassmorphism), contrast D-Pad ridicat, sidebar și OSD optimizate.",
     },
     mobile: {
-      versionCode: 507,
-      versionName: "5.0.7-Mobile",
+      versionCode: 520,
+      versionName: "5.2.0-Mobile",
       apkUrl: `${origin}/FloLite-Mobile-v5.0.apk`,
-      changelog: "Pachet Family 5 dispozitive + Cloud Sync, prețuri în LEI (Solo 19 lei / Family 29 lei) și alerte dispozitive actualizate.",
+      changelog: "Navigare separată pe 4 piloni (TV Live, Filme & Seriale, Hub-uri Video, Radio) și interfață modernizată.",
     },
     web: {
-      versionName: "5.1.0-Web",
+      versionName: "5.2.0-Web",
     },
     updated_at: "2026-12-04",
   });
