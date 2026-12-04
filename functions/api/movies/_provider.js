@@ -117,7 +117,7 @@ export async function resolveVixSrcSources({ type, tmdbId, origin, sessionToken,
     : `https://vixsrc.to/movie/${encodeURIComponent(tmdbId)}`;
 
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 5500);
+  const timer = setTimeout(() => ctrl.abort(), 10000);
   try {
     const apiRes = await fetch(apiUrl, {
       headers: { "User-Agent": UA, Referer: refPage, Accept: "application/json" },
@@ -223,7 +223,7 @@ export async function resolveVidSrcBuzzSources({ type, tmdbId, origin, sessionTo
     : `https://vidsrc.buzz/embed/movie/${encodeURIComponent(tmdbId)}`;
 
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 5500);
+  const timer = setTimeout(() => ctrl.abort(), 10000);
   try {
     const embRes = await fetch(embUrl, {
       headers: { "User-Agent": UA, Referer: "https://www.2embed.cc/" },
@@ -250,7 +250,7 @@ export async function resolveVidSrcBuzzSources({ type, tmdbId, origin, sessionTo
     const resolvedList = await Promise.all(candidates.map(async (srv, idx) => {
       if (!srv || !srv.ref) return null;
       const c2 = new AbortController();
-      const t2 = setTimeout(() => c2.abort(), 4500);
+      const t2 = setTimeout(() => c2.abort(), 8500);
       try {
         const playRes = await fetch(`https://vidsrc.buzz/pl/api.php?a=play&ref=${encodeURIComponent(srv.ref)}`, {
           headers: { "User-Agent": UA, Referer: embUrl },
@@ -294,7 +294,7 @@ export async function fetchOpenSubtitles({ imdbId, type, season = 1, episode = 1
     : `https://opensubtitles-v3.strem.io/subtitles/movie/${encodeURIComponent(imdbId)}.json`;
 
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 4500);
+  const timer = setTimeout(() => ctrl.abort(), 8500);
   try {
     const res = await fetch(subEndpoint, { headers: { "User-Agent": UA }, signal: ctrl.signal });
     if (!res.ok) return [];

@@ -8,19 +8,19 @@ export async function onRequestGet(context) {
   const origin = new URL(context.request.url).origin;
   return jsonResponse({
     tv: {
-      versionCode: 531,
-      versionName: "5.3.1-TV",
+      versionCode: 532,
+      versionName: "5.3.2-TV",
       apkUrl: `${origin}/FloLite-TV-v5.0.apk`,
-      changelog: "Rezolvat failover-ul surselor Filme & Seriale (multi-provider VixSrc + VidSrc.buzz + rezolvare directă pe dispozitiv și filtrare titluri nelansate).",
+      changelog: "Reparat redarea HLS în Filme & Seriale (HlsMediaSource + MIME M3U8, rezolvare directă prioritară + backup proxy, timeout failover mărit la 15s).",
     },
     mobile: {
-      versionCode: 531,
-      versionName: "5.3.1-Mobile",
+      versionCode: 532,
+      versionName: "5.3.2-Mobile",
       apkUrl: `${origin}/FloLite-Mobile-v5.0.apk`,
-      changelog: "Rezolvat failover-ul surselor Filme & Seriale (multi-provider + rezolvare directă pe dispozitiv).",
+      changelog: "Reparat redarea HLS în Filme & Seriale (HlsMediaSource + MIME M3U8, timeout failover 15s).",
     },
     web: {
-      versionName: "5.3.1-Web",
+      versionName: "5.3.2-Web",
     },
     updated_at: "2026-12-04",
   });

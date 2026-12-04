@@ -5225,9 +5225,10 @@ function playMovieSourceIndex(idx, resumeSeconds = 0) {
   if (statusBox) statusBox.classList.remove('hidden');
   if (statusTxt) statusTxt.textContent = `Se conectează la ${src.name}...`;
 
-  let playbackStarted = false;
-  const handleFailover = () => {
-    if (playbackStarted) return;
+  let manifestParsed = false;
+  let videoPlaying = false;
+  const handleFailover = (forceOnFatal = false) => {
+    if (videoPlaying || (!forceOnFatal && manifestParsed)) return;
     clearTimeout(moviesState.failoverTimer);
     if (idx + 1 < moviesState.sources.length) {
       showAspectToast(`⚡ ${src.name} nu răspunde — comutare automată pe serverul următor...`);
@@ -5242,11 +5243,18 @@ function playMovieSourceIndex(idx, resumeSeconds = 0) {
     }
   };
 
-  // 6-second auto-failover timeout
-  moviesState.failoverTimer = setTimeout(handleFailover, 6000);
+  // 15-second auto-failover timeout
+  moviesState.failoverTimer = setTimeout(() => handleFailover(false), 15000);
+
+  const markPlaying = () => {
+    videoPlaying = true;
+    clearTimeout(moviesState.failoverTimer);
+    if (statusBox) statusBox.classList.add('hidden');
+  };
+  video.addEventListener('playing', markPlaying, { once: true });
 
   const onReadyToPlay = () => {
-    playbackStarted = true;
+    manifestParsed = true;
     clearTimeout(moviesState.failoverTimer);
     if (statusBox) statusBox.classList.add('hidden');
     if (resumeSeconds > 5 && video.duration > resumeSeconds) {
@@ -5256,19 +5264,25 @@ function playMovieSourceIndex(idx, resumeSeconds = 0) {
   };
 
   const streamUrl = src.proxyUrl || src.directUrl;
-  if (typeof Hls !== 'undefined' && Hls.isSupported()) {
-    const hls = new Hls({ enableWorker: true, maxBufferLength: 30 });
+  if (typeof Hls !== 'undefined' && Hls.isSupported() && src.type !== 'mp4') {
+    const hls = new Hls({
+      enableWorker: true,
+      maxBufferLength: 30,
+      manifestLoadingTimeOut: 15000,
+      levelLoadingTimeOut: 15000,
+      fragLoadingTimeOut: 20000,
+    });
     moviesState.playerHls = hls;
     hls.loadSource(streamUrl);
     hls.attachMedia(video);
     hls.on(Hls.Events.MANIFEST_PARSED, onReadyToPlay);
     hls.on(Hls.Events.ERROR, (_, data) => {
-      if (data && data.fatal) handleFailover();
+      if (data && data.fatal) handleFailover(video.currentTime < 2);
     });
   } else {
     video.src = streamUrl;
     video.onloadedmetadata = onReadyToPlay;
-    video.onerror = handleFailover;
+    video.onerror = () => handleFailover(true);
   }
 
   clearInterval(moviesState.progressTimer);

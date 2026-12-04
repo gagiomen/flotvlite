@@ -95,7 +95,8 @@ export async function onRequest(context) {
     const range = request.headers.get("range");
     if (range) upstreamHeaders.set("range", range);
 
-    const isStaticSegment = urlLower.includes(".ts") || urlLower.includes(".m4s") || urlLower.includes(".mp4");
+    const isVod = url.searchParams.get("vod") === "1";
+    const isStaticSegment = urlLower.includes(".ts") || urlLower.includes(".m4s") || urlLower.includes(".mp4") || (isVod && (urlLower.includes(".jpg") || urlLower.includes(".jpeg") || urlLower.includes(".image") || urlLower.includes(".html")));
     const upstreamRes = await fetch(effectiveUrl, {
       method: request.method,
       headers: upstreamHeaders,
@@ -111,7 +112,6 @@ export async function onRequest(context) {
     const stEnc = encodeURIComponent(sessionToken);
     const refSuffix = referer && isSafeExternalMediaUrl(referer) ? `&ref=${encodeURIComponent(referer)}` : "";
 
-    const isVod = url.searchParams.get("vod") === "1";
     const vodSuffix = isVod ? "&vod=1" : "";
 
     const buildProxyUri = (rawSeg) => {
@@ -152,7 +152,10 @@ export async function onRequest(context) {
 
     const resHeaders = new Headers(proxyHeaders());
     const upstreamType = upstreamRes.headers.get("content-type");
-    if (upstreamType) resHeaders.set("Content-Type", upstreamType);
+    const upLower = (upstreamType || "").toLowerCase();
+    if (isVod && !isPlaylist && !isDash && (upLower.includes("text/html") || upLower.includes("image/"))) {
+      resHeaders.set("Content-Type", upLower.includes("image/") ? "video/MP2T" : "application/octet-stream");
+    } else if (upstreamType) resHeaders.set("Content-Type", upstreamType);
     else if (isDash) resHeaders.set("Content-Type", "application/dash+xml");
     else if (urlLower.includes(".ts") || urlLower.includes("/play/") || urlLower.includes("live_fullhd")) resHeaders.set("Content-Type", "video/MP2T");
     else if (urlLower.includes(".m4s") || urlLower.includes(".mp4")) resHeaders.set("Content-Type", "video/mp4");
