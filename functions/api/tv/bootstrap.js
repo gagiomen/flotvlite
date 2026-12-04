@@ -153,17 +153,24 @@ export async function onRequestPost(context) {
       }
     }
 
+    try {
+      await env.DB.prepare("ALTER TABLE cloud_sync ADD COLUMN watchlist_json TEXT NOT NULL DEFAULT '[]'").run();
+    } catch {}
     const syncRow = await env.DB
-      .prepare("SELECT favorites_json, vod_progress_json, updated_at FROM cloud_sync WHERE account_id = ?")
+      .prepare("SELECT favorites_json, vod_progress_json, watchlist_json, updated_at FROM cloud_sync WHERE account_id = ?")
       .bind(acc.id)
       .first();
     let favorites = [];
     let vodProgress = [];
+    let watchlist = [];
     try {
       if (syncRow && syncRow.favorites_json) favorites = JSON.parse(syncRow.favorites_json);
     } catch {}
     try {
       if (syncRow && syncRow.vod_progress_json) vodProgress = JSON.parse(syncRow.vod_progress_json);
+    } catch {}
+    try {
+      if (syncRow && syncRow.watchlist_json) watchlist = JSON.parse(syncRow.watchlist_json);
     } catch {}
 
     const sessionToken = await signAccountSessionToken(secret, {
@@ -186,6 +193,7 @@ export async function onRequestPost(context) {
       session_token: sessionToken,
       favorites,
       vod_progress: vodProgress,
+      watchlist,
       channels,
     }, 200, buildHwCookieHeader(hwInfo.hardwareFp));
   } catch (err) {

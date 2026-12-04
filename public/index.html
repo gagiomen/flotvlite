@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Flo Lite TV 5.0 • Web &amp; Android TV</title>
   <link rel="icon" type="image/png" href="/logos/acasa4k.png">
-  <link rel="stylesheet" href="/web-player.css?v=520">
+  <link rel="stylesheet" href="/web-player.css?v=530">
 </head>
 <body class="theme-dark">
   <div class="app-layout">
@@ -322,6 +322,30 @@
       <section class="movies-section hidden" id="movies-section">
         <div class="movies-ambient-glow" aria-hidden="true"></div>
 
+        <!-- Top Discovery Toolbar: Genre Pills + Glass Search (300ms debounce) -->
+        <div class="movies-toolbar">
+          <div class="movies-genre-pills" id="movies-genre-pills">
+            <button type="button" class="movies-genre-pill active" data-genre="all">Toate</button>
+            <button type="button" class="movies-genre-pill" data-genre="action">Acțiune</button>
+            <button type="button" class="movies-genre-pill" data-genre="comedy">Comedie</button>
+            <button type="button" class="movies-genre-pill" data-genre="animation">Animație</button>
+            <button type="button" class="movies-genre-pill" data-genre="thriller">Thriller</button>
+            <button type="button" class="movies-genre-pill" data-genre="scifi">SF</button>
+            <button type="button" class="movies-genre-pill" data-genre="drama">Dramă</button>
+          </div>
+          <div class="movies-search-glass">
+            <span>🔍</span>
+            <input type="text" id="movies-search-input" placeholder="Caută filme sau seriale..." autocomplete="off">
+            <button type="button" id="btn-clear-movies-search" class="btn-clear-icon hidden">&times;</button>
+          </div>
+        </div>
+
+        <!-- Search Results Grid (Visible while searching) -->
+        <div id="movies-search-results" class="movies-search-results hidden">
+          <h3 class="movie-lane-title" id="movies-search-title">Rezultate căutare</h3>
+          <div id="movies-search-grid" class="movies-search-grid"></div>
+        </div>
+
         <!-- Hero Banner (40% screen) -->
         <div class="movies-hero" id="movies-hero">
           <div class="movies-hero-backdrop" id="movies-hero-backdrop"></div>
@@ -329,17 +353,14 @@
           <div class="movies-hero-content">
             <div class="movies-hero-badges">
               <span class="glass-pill glass-pill-accent">★ RECOMANDAT</span>
-              <span class="glass-pill" id="movies-hero-year">2025</span>
-              <span class="glass-pill" id="movies-hero-rating">★ 8.8</span>
-              <span class="glass-pill" id="movies-hero-genre">Sci-Fi • Thriller</span>
+              <span class="glass-pill" id="movies-hero-year">--</span>
+              <span class="glass-pill" id="movies-hero-rating">★ --</span>
+              <span class="glass-pill" id="movies-hero-genre">Cinema</span>
             </div>
-            <h1 class="movies-hero-title" id="movies-hero-title">Severance</h1>
-            <p class="movies-hero-desc" id="movies-hero-desc">Angajații unei corporații misterioase își separă chirurgical amintirile profesionale de cele personale.</p>
+            <h1 class="movies-hero-title" id="movies-hero-title">Se încarcă catalogul...</h1>
+            <p class="movies-hero-desc" id="movies-hero-desc">Descoperă filme și seriale cu redare instantanee și sincronizare în cloud.</p>
             <div class="movies-hero-actions">
-              <button id="btn-movies-hero-play" class="glass-btn-primary" type="button">
-                <span>▶ Redă</span>
-                <span class="coming-soon-chip">În curând disponibil</span>
-              </button>
+              <button id="btn-movies-hero-play" class="glass-btn-primary" type="button">▶ Redă</button>
               <button id="btn-movies-hero-list" class="glass-btn-secondary" type="button">+ Lista Mea</button>
               <button id="btn-movies-hero-info" class="glass-btn-secondary" type="button">ⓘ Detalii</button>
             </div>
@@ -348,7 +369,7 @@
 
         <!-- Horizontal Swimlanes -->
         <div class="movies-swimlanes" id="movies-swimlanes">
-          <!-- Populated dynamically by movies-module -->
+          <!-- Populated dynamically from /api/movies/catalog -->
         </div>
       </section>
     </main>
@@ -358,7 +379,98 @@
       <div class="modal-content glass-modal-dialog">
         <button id="btn-close-movies-modal" class="glass-modal-close" type="button" title="Închide">&times;</button>
         <div id="movies-modal-body" class="movies-modal-body">
-          <!-- Dynamic Details: Synopsis, Seasons & Episodes, Play, Surse / Calitate -->
+          <!-- Dynamic Details: Backdrop, Synopsis, Seasons & Episodes, Play/Continue, Lista Mea, Surse / Servere -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Advanced Glassmorphism VOD Player Overlay (Netflix-style) -->
+    <div id="movies-player-overlay" class="movies-player-overlay hidden">
+      <div class="movies-player-stage" id="movies-player-stage">
+        <video id="movies-video-player" playsinline crossorigin="anonymous"></video>
+        <iframe id="movies-embed-frame" class="movies-embed-frame hidden" frameborder="0" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture"></iframe>
+
+        <!-- Custom Synced Subtitle Cue Overlay -->
+        <div id="movies-sub-cue" class="movies-sub-cue sub-size-md hidden"></div>
+
+        <!-- Buffering / Resolving Status -->
+        <div id="movies-player-status" class="movies-player-status hidden">
+          <div class="spinner-ring"></div>
+          <span id="movies-player-status-text">Se rezolvă sursele video...</span>
+        </div>
+
+        <!-- Top Glass Bar -->
+        <div class="movies-player-top">
+          <button id="btn-mp-back" type="button" class="glass-btn-secondary" style="padding:7px 14px;font-size:13px;">← Înapoi</button>
+          <div class="movies-player-meta">
+            <strong id="mp-title">Titlu</strong>
+            <span id="mp-subtitle">Pregătire flux...</span>
+          </div>
+          <span id="mp-source-pill" class="glass-pill">Server 1</span>
+        </div>
+
+        <!-- Next Episode Countdown Card (15s before end) -->
+        <div id="movies-next-ep-card" class="movies-next-ep-card hidden">
+          <div class="next-ep-lbl" id="next-ep-countdown-lbl">Următorul episod în 15s...</div>
+          <div class="next-ep-title" id="next-ep-title">Episodul următor</div>
+          <div class="next-ep-actions">
+            <button id="btn-mp-next-now" type="button" class="glass-btn-primary" style="padding:7px 14px;font-size:12px;">▶ Redă acum</button>
+            <button id="btn-mp-next-cancel" type="button" class="glass-btn-secondary" style="padding:7px 12px;font-size:12px;">Anulează</button>
+          </div>
+        </div>
+
+        <!-- Subtitles Popover (Tracks + Size + Sync ±0.5s) -->
+        <div id="movies-sub-menu" class="movies-popover hidden">
+          <div class="movies-popover-hdr">
+            <span>💬 Subtitrări</span>
+            <button id="btn-close-mp-sub" type="button" class="stats-close-btn">✕</button>
+          </div>
+          <div class="movies-sub-tools">
+            <div class="sub-tool-row">
+              <span>Mărime:</span>
+              <button type="button" class="sub-tool-btn" data-subsize="sm">S</button>
+              <button type="button" class="sub-tool-btn active" data-subsize="md">M</button>
+              <button type="button" class="sub-tool-btn" data-subsize="lg">L</button>
+            </div>
+            <div class="sub-tool-row">
+              <span>Sincronizare:</span>
+              <button type="button" class="sub-tool-btn" id="btn-sub-delay-minus">-0.5s</button>
+              <span id="mp-sub-offset-val" style="min-width:42px;text-align:center;font-weight:700;">0.0s</span>
+              <button type="button" class="sub-tool-btn" id="btn-sub-delay-plus">+0.5s</button>
+            </div>
+          </div>
+          <div id="movies-sub-list" class="movies-popover-list"></div>
+        </div>
+
+        <!-- Sources / Servers Popover -->
+        <div id="movies-src-menu" class="movies-popover hidden">
+          <div class="movies-popover-hdr">
+            <span>⚡ Surse / Servere</span>
+            <button id="btn-close-mp-src" type="button" class="stats-close-btn">✕</button>
+          </div>
+          <div id="movies-src-list" class="movies-popover-list"></div>
+        </div>
+
+        <!-- Bottom Glass Controls Bar -->
+        <div class="movies-player-controls" id="movies-player-controls">
+          <div class="mp-seek-row">
+            <span id="mp-time-cur" class="mp-time">00:00</span>
+            <input id="mp-seek-bar" type="range" min="0" max="100" step="0.1" value="0">
+            <span id="mp-time-dur" class="mp-time">00:00</span>
+          </div>
+          <div class="mp-btn-row">
+            <div class="mp-btn-left">
+              <button id="btn-mp-play" type="button" class="ctrl-btn" title="Redare / Pauză">⏸</button>
+              <button id="btn-mp-rew" type="button" class="ctrl-btn" title="-10 secunde">-10s</button>
+              <button id="btn-mp-fwd" type="button" class="ctrl-btn" title="+10 secunde">+10s</button>
+              <button id="btn-mp-mute" type="button" class="ctrl-btn" title="Mute">🔊</button>
+            </div>
+            <div class="mp-btn-right">
+              <button id="btn-mp-sub" type="button" class="ctrl-btn ctrl-pill-btn">💬 Subtitrări</button>
+              <button id="btn-mp-src" type="button" class="ctrl-btn ctrl-pill-btn">⚡ Server</button>
+              <button id="btn-mp-fs" type="button" class="ctrl-btn" title="Ecran complet">⛶</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -635,6 +747,6 @@
   <script src="/vendor/hls.min.js" defer></script>
   <script src="/vendor/mpegts.min.js" defer></script>
   <script src="/vendor/qr.js" defer></script>
-  <script src="/web-player.js?v=520" defer></script>
+  <script src="/web-player.js?v=530" defer></script>
 </body>
 </html>

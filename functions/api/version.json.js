@@ -8,19 +8,19 @@ export async function onRequestGet(context) {
   const origin = new URL(context.request.url).origin;
   return jsonResponse({
     tv: {
-      versionCode: 521,
-      versionName: "5.2.1-TV",
+      versionCode: 530,
+      versionName: "5.3.0-TV",
       apkUrl: `${origin}/FloLite-TV-v5.0.apk`,
-      changelog: "Meniu nou Setări Aplicație cu verificare manuală update, navigare completă în Secțiunile Principale (Filme & Seriale, Hub-uri Video, Radio) și UI optimizat.",
+      changelog: "Filme & Seriale end-to-end cu surse cinejoy.pk, subtitrări RO automate, Continue Watching & Lista Mea sincronizate în cloud și Auto-Play Episod Următor.",
     },
     mobile: {
-      versionCode: 521,
-      versionName: "5.2.1-Mobile",
+      versionCode: 530,
+      versionName: "5.3.0-Mobile",
       apkUrl: `${origin}/FloLite-Mobile-v5.0.apk`,
-      changelog: "Navigare separată pe 4 piloni (TV Live, Filme & Seriale, Hub-uri Video, Radio) și interfață modernizată.",
+      changelog: "Filme & Seriale end-to-end cu player avansat, subtitrări RO, căutare & genuri și Cloud Sync pe contul unificat.",
     },
     web: {
-      versionName: "5.2.1-Web",
+      versionName: "5.3.0-Web",
     },
     updated_at: "2026-12-04",
   });

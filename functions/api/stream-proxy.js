@@ -111,11 +111,14 @@ export async function onRequest(context) {
     const stEnc = encodeURIComponent(sessionToken);
     const refSuffix = referer && isSafeExternalMediaUrl(referer) ? `&ref=${encodeURIComponent(referer)}` : "";
 
+    const isVod = url.searchParams.get("vod") === "1";
+    const vodSuffix = isVod ? "&vod=1" : "";
+
     const buildProxyUri = (rawSeg) => {
       const abs = new URL(rawSeg, baseTargetUrl)
         .toString()
         .replace("https://livebalancer02.antenaplay.ro/", "https://live77cdn2.antenaplay.ro/");
-      return `${origin}/api/stream-proxy?st=${stEnc}&url=${encodeURIComponent(abs)}${refSuffix}`;
+      return `${origin}/api/stream-proxy?st=${stEnc}&url=${encodeURIComponent(abs)}${refSuffix}${vodSuffix}`;
     };
 
     if (isPlaylist && upstreamRes.status === 200) {
@@ -130,7 +133,7 @@ export async function onRequest(context) {
         if (trimmed.startsWith("#")) {
           if (trimmed.startsWith("#EXT-X-KEY") || trimmed.startsWith("#EXT-X-MEDIA") || trimmed.startsWith("#EXT-X-MAP")) {
             line = line.replace(/URI="([^"]+)"/, (_, u) => `URI="${buildProxyUri(u)}"`);
-          } else if (trimmed.startsWith("#EXT-X-ENDLIST") || trimmed.startsWith("#EXT-X-PLAYLIST-TYPE")) {
+          } else if (!isVod && (trimmed.startsWith("#EXT-X-ENDLIST") || trimmed.startsWith("#EXT-X-PLAYLIST-TYPE"))) {
             continue;
           }
           rewritten.push(line);

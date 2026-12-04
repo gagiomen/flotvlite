@@ -3526,3 +3526,403 @@ body {
   .movies-modal-hero { flex-direction: column; }
   .movies-modal-poster { width: 130px; }
 }
+
+/* ============================================================
+   Filme & Seriale: Toolbar, Search Grid, Episodes & Glass VOD Player
+   ============================================================ */
+.movies-toolbar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+.movies-genre-pills {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.movies-genre-pills::-webkit-scrollbar { display: none; }
+.movies-genre-pill {
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #cbd5e1;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+.movies-genre-pill:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+.movies-genre-pill.active {
+  background: rgba(255, 255, 255, 0.92);
+  color: #0b0f19;
+  border-color: #ffffff;
+}
+
+.movies-search-glass {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 240px;
+  flex: 0 1 320px;
+  padding: 7px 13px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.movies-search-glass input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #ffffff;
+  font-size: 13px;
+}
+.movies-search-glass input::placeholder { color: rgba(203, 213, 225, 0.65); }
+
+.movies-search-results {
+  position: relative;
+  z-index: 2;
+  margin-bottom: 26px;
+}
+.movies-search-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+  gap: 14px;
+}
+.movies-search-grid .movie-card {
+  flex: none;
+  width: 100%;
+}
+
+.movie-poster {
+  background-size: cover;
+  background-position: center;
+}
+.movie-poster-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(7, 10, 18, 0.95) 8%, rgba(7, 10, 18, 0.25) 55%, transparent 100%);
+  pointer-events: none;
+}
+.movie-poster > *:not(.movie-poster-scrim):not(.movie-progress-track) {
+  position: relative;
+  z-index: 1;
+}
+
+.movies-modal-poster {
+  background-size: cover;
+  background-position: center;
+  position: relative;
+  overflow: hidden;
+}
+.episode-glass-row {
+  gap: 12px;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+.episode-glass-row:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.episode-glass-row.watched {
+  border-color: rgba(34, 197, 94, 0.45);
+}
+.ep-thumb-wrap {
+  position: relative;
+  flex: 0 0 112px;
+  height: 64px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #1e293b;
+}
+.ep-thumb-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ep-watched-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  background: rgba(22, 163, 74, 0.92);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 2px 5px;
+  border-radius: 6px;
+}
+.ep-meta-col {
+  flex: 1;
+  min-width: 0;
+}
+.ep-meta-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+}
+.ep-meta-desc {
+  font-size: 11.5px;
+  color: rgba(203, 213, 225, 0.78);
+  margin-top: 3px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Glassmorphism VOD Player Overlay */
+.movies-player-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  background: #04070d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.movies-player-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+}
+#movies-video-player,
+.movies-embed-frame {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.movies-player-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 16px 22px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: linear-gradient(to bottom, rgba(4, 7, 13, 0.88), transparent);
+  z-index: 15;
+}
+.movies-player-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.movies-player-meta strong {
+  color: #fff;
+  font-size: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.movies-player-meta span {
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.movies-player-status {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  padding: 16px 24px;
+  border-radius: 18px;
+  background: rgba(15, 23, 42, 0.8);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  z-index: 18;
+}
+
+.movies-sub-cue {
+  position: absolute;
+  bottom: 96px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 82%;
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #ffffff;
+  text-align: center;
+  line-height: 1.38;
+  font-weight: 600;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+  z-index: 12;
+}
+.movies-sub-cue.sub-size-sm { font-size: 14px; }
+.movies-sub-cue.sub-size-md { font-size: 18px; }
+.movies-sub-cue.sub-size-lg { font-size: 23px; }
+
+.movies-player-controls {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 18px 22px calc(16px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(to top, rgba(4, 7, 13, 0.94), rgba(4, 7, 13, 0.55) 65%, transparent);
+  z-index: 16;
+}
+.mp-seek-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+#mp-seek-bar {
+  flex: 1;
+  accent-color: #ffffff;
+  cursor: pointer;
+}
+.mp-time {
+  font-size: 12px;
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+  min-width: 44px;
+  text-align: center;
+}
+.mp-btn-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.mp-btn-left, .mp-btn-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.movies-popover {
+  position: absolute;
+  bottom: 92px;
+  right: 22px;
+  width: min(300px, 90vw);
+  max-height: 60vh;
+  overflow-y: auto;
+  border-radius: 18px;
+  background: rgba(18, 22, 33, 0.88);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+  padding: 12px;
+  z-index: 25;
+}
+.movies-popover-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  margin-bottom: 8px;
+}
+.movies-sub-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 12px;
+  color: #cbd5e1;
+}
+.sub-tool-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sub-tool-btn {
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sub-tool-btn.active {
+  background: #ffffff;
+  color: #0b0f19;
+}
+.movies-popover-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.movies-popover-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid transparent;
+  color: #f8fafc;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.movies-popover-item.active {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.movies-next-ep-card {
+  position: absolute;
+  right: 22px;
+  bottom: 102px;
+  width: min(300px, 88vw);
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: rgba(18, 22, 33, 0.86);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+  z-index: 24;
+}
+.next-ep-lbl { font-size: 11.5px; font-weight: 800; color: #00e5ff; margin-bottom: 4px; }
+.next-ep-title { font-size: 14px; font-weight: 700; color: #fff; margin-bottom: 10px; }
+.next-ep-actions { display: flex; gap: 8px; }
+
+@media (max-width: 768px) {
+  .movies-search-glass { flex: 1 1 100%; }
+  .movies-search-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .ep-thumb-wrap { flex: 0 0 88px; height: 52px; }
+  .movies-sub-cue { bottom: 112px; max-width: 92%; }
+}
