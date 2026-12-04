@@ -143,7 +143,9 @@ export async function onRequestGet(context) {
       };
     });
 
-    return jsonResponse(payload);
+    return jsonResponse(payload, 200, {
+      "Cache-Control": "public, max-age=300, s-maxage=1800",
+    });
   } catch (err) {
     return jsonResponse({ error: err.message || "Eroare încărcare catalog Filme & Seriale" }, 502);
   }

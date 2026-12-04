@@ -2,10 +2,13 @@ import {
   computeAccountStatus,
   createOrGetDeviceAccount,
   creditAccountFromPayment,
+  enforceRateLimit,
   extractBearerOrParamToken,
   findAccountByAnyCode,
+  getClientIp,
   handleOptions,
   jsonResponse,
+  rateLimitResponse,
   resolvePlanPricing,
   verifySessionToken,
 } from "../_shared.js";
@@ -29,6 +32,10 @@ export async function onRequestPost(context) {
     if (!voucherCode || voucherCode.length < 4) {
       return jsonResponse({ error: "Cod de activare invalid" }, 400);
     }
+
+    const ip = getClientIp(request);
+    const rl = await enforceRateLimit(env.DB, `redeem:${ip}`, 8, 10 * 60 * 1000, true);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec, "Prea multe coduri greșite. Încearcă din nou mai târziu.");
 
     let acc = null;
     if (token) {

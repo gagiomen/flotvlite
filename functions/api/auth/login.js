@@ -1,12 +1,15 @@
 import {
   DAY_MS,
+  enforceRateLimit,
   ensureDeviceSlotForAccount,
   extractHardwareInfo,
+  getClientIp,
   handleOptions,
   isValidPin,
   jsonResponse,
   normalizeIdentifier,
   normalizeLookupCode,
+  rateLimitResponse,
   signAccountSessionToken,
   upsertHardwareLock,
   verifyPin,
@@ -36,6 +39,12 @@ export async function onRequestPost(context) {
     if (deviceId.length < 8) {
       return jsonResponse({ error: "device_id invalid" }, 400);
     }
+
+    const ip = getClientIp(request);
+    const rlIdent = await enforceRateLimit(env.DB, `login:${ip}:${identifier}`, 8, 5 * 60 * 1000, true);
+    if (!rlIdent.allowed) return rateLimitResponse(rlIdent.retryAfterSec, "Prea multe încercări de autentificare. Așteaptă 5 minute.");
+    const rlIp = await enforceRateLimit(env.DB, `login_ip:${ip}`, 25, 5 * 60 * 1000, true);
+    if (!rlIp.allowed) return rateLimitResponse(rlIp.retryAfterSec);
 
     let acc = await env.DB.prepare("SELECT * FROM accounts WHERE identifier = ?").bind(identifier).first();
     if (!acc) {

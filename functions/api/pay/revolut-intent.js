@@ -1,8 +1,12 @@
 import {
+  enforceRateLimit,
+  escapeTelegramHtml,
   findAccountByAnyCode,
+  getClientIp,
   handleOptions,
   jsonResponse,
   randomId,
+  rateLimitResponse,
   resolvePlanPricing,
   sendTelegramNotification,
 } from "../_shared.js";
@@ -32,6 +36,10 @@ export async function onRequestPost(context) {
     const cfg = PROVIDERS[provider];
 
     if (!rawCode) return jsonResponse({ error: "ID-ul contului lipsește" }, 400);
+
+    const ip = getClientIp(request);
+    const rl = await enforceRateLimit(env.DB, `pay_intent:${ip}`, 6, 10 * 60 * 1000, true);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec);
 
     const acc = await findAccountByAnyCode(env.DB, rawCode);
     if (!acc) return jsonResponse({ error: "Cont negăsit" }, 404);
@@ -78,10 +86,10 @@ export async function onRequestPost(context) {
     const tgRes = await sendTelegramNotification(
       env,
       `💳 <b>Notificare plată nouă Flo Lite TV 5.0</b>\n` +
-        `🆔 Cont: <code>#${acc.account_code}</code>${acc.identifier ? ` (${acc.identifier})` : ""}\n` +
-        `📦 Pachet: <b>${pricing.name}</b> • ${pricing.durationLabel} (${pricing.days} zile, ${pricing.maxDevices} dispozitiv${pricing.maxDevices > 1 ? "e" : ""})\n` +
-        `💵 Sumă: <b>${pricing.priceRon} lei</b> (~${pricing.priceEur} €)${pricing.promoValid ? ` [Promo: ${pricing.promoCode}]` : ""}\n` +
-        `🏦 Metodă: ${cfg.label}${senderName ? `\n👤 Nume/Detalii: ${senderName}` : ""}\n` +
+        `🆔 Cont: <code>#${escapeTelegramHtml(acc.account_code)}</code>${acc.identifier ? ` (${escapeTelegramHtml(acc.identifier)})` : ""}\n` +
+        `📦 Pachet: <b>${escapeTelegramHtml(pricing.name)}</b> • ${escapeTelegramHtml(pricing.durationLabel)} (${pricing.days} zile, ${pricing.maxDevices} dispozitiv${pricing.maxDevices > 1 ? "e" : ""})\n` +
+        `💵 Sumă: <b>${pricing.priceRon} lei</b> (~${pricing.priceEur} €)${pricing.promoValid ? ` [Promo: ${escapeTelegramHtml(pricing.promoCode)}]` : ""}\n` +
+        `🏦 Metodă: ${escapeTelegramHtml(cfg.label)}${senderName ? `\n👤 Nume/Detalii: ${escapeTelegramHtml(senderName)}` : ""}\n` +
         `🔗 <a href="${origin}/admin">Deschide Admin pentru activare 1-click</a>`
     );
 

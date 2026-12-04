@@ -425,9 +425,19 @@ function hideWebLicenseGate() {
   stopWebLicensePoller();
 }
 
+function escapeHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function startWebLicensePoller() {
   if (webLicensePollTimer) return;
   webLicensePollTimer = setInterval(async () => {
+    if (document.visibilityState === 'hidden') return;
     try {
       const devId = getOrCreateWebDeviceId();
       const hwFp = await computeWebHardwareFp();
@@ -444,7 +454,7 @@ function startWebLicensePoller() {
         await bootstrapLicensedPlayer(true);
       }
     } catch {}
-  }, 4000);
+  }, 12000);
 }
 
 async function notifyPlaybackStarted() {
@@ -916,6 +926,7 @@ async function init() {
     setInterval(updateLiveEpgUI, 30000);
     setTimeout(syncEpgFromNetwork, 4000);
     setInterval(async () => {
+      if (document.visibilityState === 'hidden') return;
       try {
         const devId = getOrCreateWebDeviceId();
         const q = currentBootSessionToken
@@ -934,7 +945,7 @@ async function init() {
           }
         }
       } catch {}
-    }, 60 * 1000);
+    }, 5 * 60 * 1000);
   } catch (err) {
     console.error('Eroare la incarcarea datelor:', err);
   }
@@ -5243,9 +5254,9 @@ function buildMoviePosterCard(item) {
   card.innerHTML = `
     <div class="movie-poster" style="${posterStyle}">
       <div class="movie-poster-scrim"></div>
-      <span class="movie-poster-badge">${item.type === 'series' ? 'SERIAL' : 'FILM'} • ★${item.rating || '7.5'}</span>
-      <div class="movie-poster-title">${item.title}</div>
-      <div class="movie-poster-meta">${subTxt}</div>
+      <span class="movie-poster-badge">${item.type === 'series' ? 'SERIAL' : 'FILM'} • ★${escapeHtml(item.rating || '7.5')}</span>
+      <div class="movie-poster-title">${escapeHtml(item.title)}</div>
+      <div class="movie-poster-meta">${escapeHtml(subTxt)}</div>
       ${progEntry > 0 ? `<div class="movie-progress-track"><div class="movie-progress-fill" style="width:${progEntry}%"></div></div>` : ''}
     </div>
   `;
@@ -5309,7 +5320,7 @@ async function openMovieDetailsModal(baseItem) {
     const episodesHtml = item.type === 'series' ? `
       <div class="season-pills">
         ${(seasons.length ? seasons : [{ seasonNumber: 1, name: 'Sezonul 1' }]).map(s =>
-          `<button type="button" class="season-pill ${Number(s.seasonNumber) === Number(activeSeason) ? 'active' : ''}" data-season="${s.seasonNumber}">${s.name || 'Sezonul ' + s.seasonNumber}</button>`
+          `<button type="button" class="season-pill ${Number(s.seasonNumber) === Number(activeSeason) ? 'active' : ''}" data-season="${Number(s.seasonNumber)}">${escapeHtml(s.name || 'Sezonul ' + s.seasonNumber)}</button>`
         ).join('')}
       </div>
       <div class="episode-glass-list">
@@ -5317,16 +5328,16 @@ async function openMovieDetailsModal(baseItem) {
           const epProg = getMovieProgressEntry(item.id, activeSeason, ep.episodeNumber);
           const watched = epProg && (epProg.completed || (epProg.durationSeconds > 0 && (epProg.positionSeconds * 100) / epProg.durationSeconds >= 92));
           return `
-            <div class="episode-glass-row ${watched ? 'watched' : ''}" data-ep="${ep.episodeNumber}">
+            <div class="episode-glass-row ${watched ? 'watched' : ''}" data-ep="${Number(ep.episodeNumber)}">
               <div class="ep-thumb-wrap">
-                ${ep.still ? `<img src="${ep.still}" alt="" loading="lazy">` : ''}
+                ${ep.still ? `<img src="${escapeHtml(ep.still)}" alt="" loading="lazy">` : ''}
                 ${watched ? '<span class="ep-watched-badge">✓ Vizionat</span>' : ''}
               </div>
               <div class="ep-meta-col">
-                <div class="ep-meta-title">${ep.episodeNumber}. ${ep.name} <span style="color:#94a3b8;font-weight:500;">(${ep.runtime || 45} min)</span></div>
-                <div class="ep-meta-desc">${ep.overview || 'Episod din sezonul curent.'}</div>
+                <div class="ep-meta-title">${Number(ep.episodeNumber)}. ${escapeHtml(ep.name)} <span style="color:#94a3b8;font-weight:500;">(${Number(ep.runtime || 45)} min)</span></div>
+                <div class="ep-meta-desc">${escapeHtml(ep.overview || 'Episod din sezonul curent.')}</div>
               </div>
-              <button type="button" class="glass-btn-secondary movie-ep-play" data-ep="${ep.episodeNumber}" style="padding:7px 12px;font-size:12px;">▶</button>
+              <button type="button" class="glass-btn-secondary movie-ep-play" data-ep="${Number(ep.episodeNumber)}" style="padding:7px 12px;font-size:12px;">▶</button>
             </div>
           `;
         }).join('')}
@@ -5337,17 +5348,17 @@ async function openMovieDetailsModal(baseItem) {
       <div class="movies-modal-hero">
         <div class="movies-modal-poster" style="${posterBg}">
           <div class="movie-poster-scrim"></div>
-          <span style="position:relative;z-index:1;">${item.title}</span>
+          <span style="position:relative;z-index:1;">${escapeHtml(item.title)}</span>
         </div>
         <div class="movies-modal-info">
           <div class="movies-hero-badges">
-            ${item.year ? `<span class="glass-pill">${item.year}</span>` : ''}
-            <span class="glass-pill">★ ${item.rating || '7.5'}</span>
-            ${item.runtime ? `<span class="glass-pill">${item.runtime} min</span>` : ''}
-            <span class="glass-pill">${item.genreText || 'Cinema'}</span>
+            ${item.year ? `<span class="glass-pill">${escapeHtml(item.year)}</span>` : ''}
+            <span class="glass-pill">★ ${escapeHtml(item.rating || '7.5')}</span>
+            ${item.runtime ? `<span class="glass-pill">${escapeHtml(item.runtime)} min</span>` : ''}
+            <span class="glass-pill">${escapeHtml(item.genreText || 'Cinema')}</span>
           </div>
-          <h2>${item.title}</h2>
-          <p class="movies-modal-synopsis">${item.overview || 'Descriere indisponibilă pentru acest titlu.'}</p>
+          <h2>${escapeHtml(item.title)}</h2>
+          <p class="movies-modal-synopsis">${escapeHtml(item.overview || 'Descriere indisponibilă pentru acest titlu.')}</p>
           <div class="movies-hero-actions">
             <button id="btn-modal-movie-play" type="button" class="glass-btn-primary">${playLabel}</button>
             <button id="btn-modal-movie-list" type="button" class="glass-btn-secondary">${inList ? '✓ În Lista Mea' : '+ Lista Mea'}</button>

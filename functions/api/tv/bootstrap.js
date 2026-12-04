@@ -4,11 +4,14 @@ import {
   buildHwCookieHeader,
   computeAccountStatus,
   createOrGetDeviceAccount,
+  enforceRateLimit,
   ensureDeviceSlotForAccount,
   extractBearerOrParamToken,
   extractHardwareInfo,
+  getClientIp,
   handleOptions,
   jsonResponse,
+  rateLimitResponse,
   signAccountSessionToken,
   upsertHardwareLock,
   verifySessionToken,
@@ -75,6 +78,9 @@ export async function onRequestPost(context) {
     }
 
     if (!acc) {
+      const ip = getClientIp(request);
+      const rl = await enforceRateLimit(env.DB, `boot_new:${ip}`, 15, 60 * 60 * 1000, true);
+      if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec, "Prea multe dispozitive noi de pe această rețea.");
       const created = await createOrGetDeviceAccount(env.DB, deviceId, deviceLabel, clientType, hwInfo);
       acc = created.account;
       dev = created.device;

@@ -3,8 +3,10 @@ import {
   TRIAL_HOURS,
   computeAccountStatus,
   createOrGetDeviceAccount,
+  enforceRateLimit,
   extractHardwareInfo,
   findLockedAccountForHardware,
+  getClientIp,
   handleOptions,
   hashPin,
   isValidIdentifier,
@@ -13,6 +15,7 @@ import {
   nextAccountCode,
   normalizeIdentifier,
   randomId,
+  rateLimitResponse,
   resolveEffectiveMaxDevices,
   signAccountSessionToken,
   upsertHardwareLock,
@@ -71,6 +74,10 @@ export async function onRequestPost(context) {
     if (deviceId.length < 8) {
       return jsonResponse({ error: "device_id invalid" }, 400);
     }
+
+    const ip = getClientIp(request);
+    const rl = await enforceRateLimit(env.DB, `reg:${ip}`, 8, 15 * 60 * 1000, true);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec);
 
     const exists = await env.DB.prepare("SELECT id FROM accounts WHERE identifier = ?").bind(identifier).first();
     if (exists) {

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "include": [
+    "/api/*",
+    "/channels.json",
+    "/cartoonix_catalog.json",
+    "/cinepub_catalog.json",
+    "/app.js",
+    "/style.css",
+    "/proxy"
+  ],
+  "exclude": [
+    "/api/version.json"
+  ]
+}

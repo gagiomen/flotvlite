@@ -1,8 +1,12 @@
 import {
+  enforceRateLimit,
+  escapeTelegramHtml,
   extractBearerOrParamToken,
+  getClientIp,
   handleOptions,
   jsonResponse,
   randomId,
+  rateLimitResponse,
   sendTelegramNotification,
   verifySessionToken,
 } from "../_shared.js";
@@ -28,6 +32,10 @@ export async function onRequestPost(context) {
       return jsonResponse({ error: "channel_name lipsă" }, 400);
     }
 
+    const ip = getClientIp(request);
+    const rl = await enforceRateLimit(env.DB, `report:${ip}`, 6, 10 * 60 * 1000, true);
+    if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec);
+
     const token = extractBearerOrParamToken(request) || String(body.session_token || "").trim();
     const secret = env.SESSION_SECRET || env.ADMIN_SECRET || "";
     const verified = token ? await verifySessionToken(secret, token) : null;
@@ -44,7 +52,7 @@ export async function onRequestPost(context) {
 
     await sendTelegramNotification(
       env,
-      `⚠️ <b>Canal raportat (${platform.toUpperCase()})</b>\n📺 Canal: <b>${channelName}</b>\n📝 Motiv: ${reason}\n🔗 URL: <code>${streamUrl || "-"}</code>`
+      `⚠️ <b>Canal raportat (${escapeTelegramHtml(platform.toUpperCase())})</b>\n📺 Canal: <b>${escapeTelegramHtml(channelName)}</b>\n📝 Motiv: ${escapeTelegramHtml(reason)}\n🔗 URL: <code>${escapeTelegramHtml(streamUrl || "-")}</code>`
     );
 
     return jsonResponse({ ok: true, report_id: repId });

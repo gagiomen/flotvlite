@@ -88,7 +88,9 @@ export async function onRequestGet(context) {
       return { ok: true, item, seasons, episodes, similar };
     });
 
-    return jsonResponse(payload);
+    return jsonResponse(payload, 200, {
+      "Cache-Control": "public, max-age=300, s-maxage=1800",
+    });
   } catch (err) {
     return jsonResponse({ error: err.message || "Eroare detalii titlu" }, 502);
   }

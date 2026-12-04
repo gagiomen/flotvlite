@@ -1,4 +1,4 @@
-import { handleOptions, jsonResponse } from "../_shared.js";
+import { enforceRateLimit, getClientIp, handleOptions, jsonResponse, rateLimitResponse } from "../_shared.js";
 import { cachedCompute, normalizeTmdbItem, tmdbGet } from "./_provider.js";
 
 export async function onRequestOptions() {
@@ -12,6 +12,8 @@ export async function onRequestGet(context) {
   if (q.length < 2) {
     return jsonResponse({ ok: true, query: q, results: [] });
   }
+  const rl = await enforceRateLimit(null, `search:${getClientIp(request)}`, 45, 60 * 1000, false);
+  if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec);
 
   try {
     const cacheKey = `movies_search_v1_${q.toLowerCase()}`;
@@ -28,7 +30,9 @@ export async function onRequestGet(context) {
         .slice(0, 30);
       return { ok: true, query: q, results };
     });
-    return jsonResponse(payload);
+    return jsonResponse(payload, 200, {
+      "Cache-Control": "public, max-age=120, s-maxage=600",
+    });
   } catch (err) {
     return jsonResponse({ error: err.message || "Eroare căutare" }, 502);
   }

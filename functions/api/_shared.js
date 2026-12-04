@@ -830,3 +830,72 @@ export function isSafeExternalMediaUrl(rawUrl) {
     return false;
   }
 }
+
+export function getClientIp(request) {
+  const cfIp = request.headers.get("CF-Connecting-IP");
+  if (cfIp) return cfIp.trim().slice(0, 64);
+  const xff = request.headers.get("X-Forwarded-For");
+  if (xff) return xff.split(",")[0].trim().slice(0, 64);
+  return "unknown";
+}
+
+export function escapeTelegramHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+const rateMem = new Map();
+let _rateTableReady = false;
+
+export async function enforceRateLimit(db, bucketKey, maxRequests, windowMs, useDb = true) {
+  const now = Date.now();
+  if (rateMem.size > 4000) {
+    for (const [k, v] of rateMem) {
+      if (now - v.windowStart >= v.windowMs) rateMem.delete(k);
+    }
+  }
+  const mem = rateMem.get(bucketKey);
+  if (mem && now - mem.windowStart < windowMs) {
+    mem.count += 1;
+    if (mem.count > maxRequests) {
+      return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((mem.windowStart + windowMs - now) / 1000)) };
+    }
+  } else {
+    rateMem.set(bucketKey, { count: 1, windowStart: now, windowMs });
+  }
+
+  if (!useDb || !db) return { allowed: true, retryAfterSec: 0 };
+
+  try {
+    if (!_rateTableReady) {
+      await db.prepare(
+        "CREATE TABLE IF NOT EXISTS rate_limits (bucket_key TEXT PRIMARY KEY, count INTEGER NOT NULL, window_start INTEGER NOT NULL)"
+      ).run();
+      _rateTableReady = true;
+    }
+    const row = await db.prepare("SELECT count, window_start FROM rate_limits WHERE bucket_key = ?").bind(bucketKey).first();
+    if (!row || now - Number(row.window_start || 0) >= windowMs) {
+      await db
+        .prepare("INSERT INTO rate_limits (bucket_key, count, window_start) VALUES (?, 1, ?) ON CONFLICT(bucket_key) DO UPDATE SET count = 1, window_start = excluded.window_start")
+        .bind(bucketKey, now)
+        .run();
+      return { allowed: true, retryAfterSec: 0 };
+    }
+    const nextCount = Number(row.count || 0) + 1;
+    await db.prepare("UPDATE rate_limits SET count = ? WHERE bucket_key = ?").bind(nextCount, bucketKey).run();
+    if (nextCount > maxRequests) {
+      const retryAfterSec = Math.max(1, Math.ceil((Number(row.window_start) + windowMs - now) / 1000));
+      return { allowed: false, retryAfterSec };
+    }
+  } catch {}
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+export function rateLimitResponse(retryAfterSec = 60, msg = "Prea multe încercări. Încearcă din nou mai târziu.") {
+  return jsonResponse({ error: msg, retry_after: retryAfterSec }, 429, {
+    "Retry-After": String(retryAfterSec),
+  });
+}
