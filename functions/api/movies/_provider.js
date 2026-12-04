@@ -105,7 +105,49 @@ export function normalizeTmdbItem(raw, forcedType = null) {
     backdrop: raw.backdrop_path ? `${TMDB_IMG_W1280}${raw.backdrop_path}` : (raw.poster_path ? `${TMDB_IMG_W500}${raw.poster_path}` : ""),
     overview: raw.overview || "",
     runtime: raw.runtime || (Array.isArray(raw.episode_run_time) && raw.episode_run_time[0]) || 0,
+    adult: Boolean(raw.adult),
   };
+}
+
+export async function fetchTheIntroDb({ tmdbId, type, season = 1, episode = 1 }) {
+  if (!tmdbId) return null;
+  const qs = new URLSearchParams({ tmdb_id: String(tmdbId) });
+  if (type === "series") {
+    qs.set("season", String(Number(season) || 1));
+    qs.set("episode", String(Number(episode) || 1));
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 2500);
+  try {
+    const res = await fetch(`https://api.theintrodb.org/v3/media?${qs.toString()}`, {
+      headers: { "User-Agent": UA, Accept: "application/json" },
+      signal: ctrl.signal,
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    if (!data || typeof data !== "object") return null;
+
+    const pickRange = (arr) => {
+      if (!Array.isArray(arr) || !arr.length) return null;
+      const first = arr[0];
+      if (!first) return null;
+      const s = first.start_ms != null ? Math.floor(Number(first.start_ms) / 1000) : null;
+      const e = first.end_ms != null ? Math.floor(Number(first.end_ms) / 1000) : null;
+      return { start: s, end: e };
+    };
+    const intro = pickRange(data.intro);
+    const credits = pickRange(data.credits);
+    if (!intro && !credits) return null;
+    return {
+      introStart: intro && intro.start != null ? intro.start : -1,
+      introEnd: intro && intro.end != null ? intro.end : -1,
+      creditsStart: credits && credits.start != null ? credits.start : -1,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function resolveVixSrcSources({ type, tmdbId, origin, sessionToken, season = 1, episode = 1 }) {

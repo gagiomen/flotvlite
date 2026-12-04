@@ -8,19 +8,19 @@ export async function onRequestGet(context) {
   const origin = new URL(context.request.url).origin;
   return jsonResponse({
     tv: {
-      versionCode: 533,
-      versionName: "5.3.3-TV",
+      versionCode: 540,
+      versionName: "5.4.0-TV",
       apkUrl: `${origin}/FloLite-TV-v5.0.apk`,
-      changelog: "Unificat Filme & Seriale cu playerul din Hub-uri Video (Aspect Ratio, Server & Audio, Subtitrări + Sync, Stats), reparat blocarea la Reluare și afișare completă în Continuă vizionarea.",
+      changelog: "Catalog A2+B2 (Hero rotativ, Top IMDb, Colecții, Titluri Similare, Skip Intro TheIntroDB), D-Pad Stânga curat TV Live & D-Pad Dreapta Hub Central cu Dispozitive (max 5), Dublu BACK din Filme, PIN Parental 18+ sincronizat Cloud (0000), Audio EN / Sub RO->EN și Auto-Next cu verificare prezență.",
     },
     mobile: {
-      versionCode: 533,
-      versionName: "5.3.3-Mobile",
+      versionCode: 540,
+      versionName: "5.4.0-Mobile",
       apkUrl: `${origin}/FloLite-Mobile-v5.0.apk`,
-      changelog: "Reparat blocarea la Reluare, adăugat buton Aspect în player și afișare completă în Continuă vizionarea.",
+      changelog: "Catalog A2+B2, Skip Intro TheIntroDB, PIN Parental 18+ Cloud (0000), Audio EN / Sub RO->EN și Auto-Next VOD/Seriale cu verificare prezență.",
     },
     web: {
-      versionName: "5.3.3-Web",
+      versionName: "5.4.0-Web",
     },
     updated_at: "2026-12-04",
   });

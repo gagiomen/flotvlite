@@ -322,10 +322,17 @@
       <section class="movies-section hidden" id="movies-section">
         <div class="movies-ambient-glow" aria-hidden="true"></div>
 
-        <!-- Top Discovery Toolbar: Genre Pills + Glass Search (300ms debounce) -->
+        <!-- Top Discovery Toolbar: Type Tabs + Genre Pills + Glass Search -->
         <div class="movies-toolbar">
+          <div class="movies-type-pills" id="movies-type-pills">
+            <button type="button" class="movies-genre-pill active" data-mtype="all">Toate</button>
+            <button type="button" class="movies-genre-pill" data-mtype="movie">🎬 Filme</button>
+            <button type="button" class="movies-genre-pill" data-mtype="series">📺 Seriale</button>
+            <button type="button" class="movies-genre-pill" data-mtype="top_rated">⭐ Top IMDb</button>
+            <button type="button" class="movies-genre-pill" data-mtype="collections">📦 Colecții</button>
+          </div>
           <div class="movies-genre-pills" id="movies-genre-pills">
-            <button type="button" class="movies-genre-pill active" data-genre="all">Toate</button>
+            <button type="button" class="movies-genre-pill active" data-genre="all">Toate Genurile</button>
             <button type="button" class="movies-genre-pill" data-genre="action">Acțiune</button>
             <button type="button" class="movies-genre-pill" data-genre="comedy">Comedie</button>
             <button type="button" class="movies-genre-pill" data-genre="animation">Animație</button>
@@ -346,7 +353,7 @@
           <div id="movies-search-grid" class="movies-search-grid"></div>
         </div>
 
-        <!-- Hero Banner (40% screen) -->
+        <!-- Hero Banner Carousel (40% screen) -->
         <div class="movies-hero" id="movies-hero">
           <div class="movies-hero-backdrop" id="movies-hero-backdrop"></div>
           <div class="movies-hero-scrim"></div>
@@ -363,6 +370,11 @@
               <button id="btn-movies-hero-play" class="glass-btn-primary" type="button">▶ Redă</button>
               <button id="btn-movies-hero-list" class="glass-btn-secondary" type="button">+ Lista Mea</button>
               <button id="btn-movies-hero-info" class="glass-btn-secondary" type="button">ⓘ Detalii</button>
+              <div class="hero-carousel-nav">
+                <button id="btn-hero-prev" type="button" class="glass-btn-secondary hero-arrow-btn" title="Anterior">‹</button>
+                <span id="hero-slide-dots" class="hero-slide-dots">1 / 5</span>
+                <button id="btn-hero-next" type="button" class="glass-btn-secondary hero-arrow-btn" title="Următor">›</button>
+              </div>
             </div>
           </div>
         </div>
@@ -408,6 +420,9 @@
           </div>
           <span id="mp-source-pill" class="glass-pill">Server 1</span>
         </div>
+
+        <!-- Skip Intro Button (TheIntroDB) -->
+        <button id="btn-mp-skip-intro" type="button" class="glass-btn-primary btn-skip-intro hidden">⏭️ Sari Introducerea</button>
 
         <!-- Next Episode Countdown Card (15s before end) -->
         <div id="movies-next-ep-card" class="movies-next-ep-card hidden">
@@ -511,6 +526,24 @@
             <small>Poți folosi un Cloudflare Worker gratuit sau serverul Node.js inclus.</small>
           </div>
 
+          <div class="form-group info-box" style="margin-top:12px;">
+            <h4>🔒 Control Parental (Canale Adulți &amp; Conținut 18+):</h4>
+            <p id="parental-status-text" style="font-size:12.5px;color:#cbd5e1;margin:6px 0 10px;">Status: Blocat (PIN implicit: 0000, sincronizat în cloud pe cont).</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+              <button id="btn-toggle-adult-lock" type="button" class="btn-header-nav">🔓 Deblochează 18+ cu PIN</button>
+              <button id="btn-show-change-pin" type="button" class="btn-header-nav">🔑 Schimbă PIN Parental</button>
+            </div>
+            <div id="parental-pin-verify-box" class="hidden" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
+              <input id="inp-parental-verify-pin" type="password" inputmode="numeric" maxlength="4" placeholder="PIN (0000)" style="width:110px;padding:7px 10px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;">
+              <button id="btn-confirm-parental-pin" type="button" class="btn-primary" style="padding:7px 14px;">Confirmă</button>
+            </div>
+            <div id="parental-pin-change-box" class="hidden" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <input id="inp-parental-old-pin" type="password" inputmode="numeric" maxlength="4" placeholder="PIN vechi" style="width:105px;padding:7px 10px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;">
+              <input id="inp-parental-new-pin" type="password" inputmode="numeric" maxlength="4" placeholder="PIN nou (4 cifre)" style="width:140px;padding:7px 10px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;">
+              <button id="btn-save-new-pin" type="button" class="btn-primary" style="padding:7px 14px;">Salvează PIN Cloud</button>
+            </div>
+          </div>
+
           <div class="form-group info-box">
             <h4>Scurtături Telecomandă / Tastatură:</h4>
             <ul>
@@ -575,6 +608,19 @@
               <!-- Dynamic timeline -->
             </div>
           </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- Netflix-style "Still Watching?" Modal Overlay (VOD Hubs + Filme & Seriale) -->
+    <div id="still-watching-modal" class="modal glass-modal hidden" style="z-index: 9999;">
+      <div class="modal-content glass-modal-dialog" style="max-width:440px;text-align:center;padding:28px;">
+        <div style="font-size:38px;margin-bottom:8px;">😴</div>
+        <h3 style="margin:0 0 8px;color:#fff;font-size:20px;">Mai ești acolo?</h3>
+        <p id="still-watching-desc" style="color:#cbd5e1;font-size:13.5px;margin:0 0 18px;">Au rulat mai multe episoade la rând. Dorești să continui vizionarea?</p>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+          <button id="btn-still-continue" type="button" class="glass-btn-primary">▶ Da, continuă</button>
+          <button id="btn-still-stop" type="button" class="glass-btn-secondary">✕ Oprește redarea</button>
         </div>
       </div>
     </div>

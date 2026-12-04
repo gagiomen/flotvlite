@@ -9,13 +9,28 @@ export async function onRequestOptions() {
   return handleOptions();
 }
 
-let watchlistColumnReady = false;
+let syncColumnsReady = false;
 async function ensureWatchlistColumn(db) {
-  if (watchlistColumnReady) return;
+  if (syncColumnsReady) return;
   try {
     await db.prepare("ALTER TABLE cloud_sync ADD COLUMN watchlist_json TEXT NOT NULL DEFAULT '[]'").run();
   } catch (_) {}
-  watchlistColumnReady = true;
+  try {
+    await db.prepare("ALTER TABLE cloud_sync ADD COLUMN prefs_json TEXT NOT NULL DEFAULT '{}'").run();
+  } catch (_) {}
+  syncColumnsReady = true;
+}
+
+function normalizePrefs(raw) {
+  const obj = raw && typeof raw === "object" ? raw : {};
+  const pin = /^\d{4}$/.test(String(obj.parental_pin || "").trim())
+    ? String(obj.parental_pin).trim()
+    : "0000";
+  return {
+    parental_pin: pin,
+    adult_unlocked: Boolean(obj.adult_unlocked),
+    updatedAt: Number(obj.updatedAt || 0),
+  };
 }
 
 function mergeFavorites(existing, incoming, replaceMode = false) {
@@ -139,22 +154,25 @@ export async function onRequestGet(context) {
 
   await ensureWatchlistColumn(env.DB);
   const row = await env.DB
-    .prepare("SELECT favorites_json, vod_progress_json, watchlist_json, updated_at FROM cloud_sync WHERE account_id = ?")
+    .prepare("SELECT favorites_json, vod_progress_json, watchlist_json, prefs_json, updated_at FROM cloud_sync WHERE account_id = ?")
     .bind(auth.account.id)
     .first();
 
   let favorites = [];
   let vodProgress = [];
   let watchlist = [];
+  let prefs = normalizePrefs({});
   try { favorites = JSON.parse((row && row.favorites_json) || "[]"); } catch {}
   try { vodProgress = JSON.parse((row && row.vod_progress_json) || "[]"); } catch {}
   try { watchlist = JSON.parse((row && row.watchlist_json) || "[]"); } catch {}
+  try { prefs = normalizePrefs(JSON.parse((row && row.prefs_json) || "{}")); } catch {}
 
   return jsonResponse({
     ok: true,
     favorites,
     vod_progress: vodProgress,
     watchlist,
+    prefs,
     updated_at: row ? Number(row.updated_at) : 0,
   });
 }
@@ -171,16 +189,18 @@ export async function onRequestPost(context) {
 
     await ensureWatchlistColumn(env.DB);
     const row = await env.DB
-      .prepare("SELECT favorites_json, vod_progress_json, watchlist_json FROM cloud_sync WHERE account_id = ?")
+      .prepare("SELECT favorites_json, vod_progress_json, watchlist_json, prefs_json FROM cloud_sync WHERE account_id = ?")
       .bind(auth.account.id)
       .first();
 
     let curFavs = [];
     let curVod = [];
     let curWatch = [];
+    let curPrefs = normalizePrefs({});
     try { curFavs = JSON.parse((row && row.favorites_json) || "[]"); } catch {}
     try { curVod = JSON.parse((row && row.vod_progress_json) || "[]"); } catch {}
     try { curWatch = JSON.parse((row && row.watchlist_json) || "[]"); } catch {}
+    try { curPrefs = normalizePrefs(JSON.parse((row && row.prefs_json) || "{}")); } catch {}
 
     const nextFavs = Array.isArray(body.favorites)
       ? mergeFavorites(curFavs, body.favorites, body.replace_favorites !== false && body.merge !== true)
@@ -194,12 +214,21 @@ export async function onRequestPost(context) {
       ? mergeWatchlist(curWatch, body.watchlist, body.replace_watchlist === true)
       : curWatch;
 
+    let nextPrefs = curPrefs;
+    if (body.prefs && typeof body.prefs === "object") {
+      nextPrefs = normalizePrefs({
+        ...curPrefs,
+        ...body.prefs,
+        updatedAt: Date.now(),
+      });
+    }
+
     const now = Date.now();
     await env.DB
       .prepare(
-        "INSERT INTO cloud_sync (account_id, favorites_json, vod_progress_json, watchlist_json, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET favorites_json = excluded.favorites_json, vod_progress_json = excluded.vod_progress_json, watchlist_json = excluded.watchlist_json, updated_at = excluded.updated_at"
+        "INSERT INTO cloud_sync (account_id, favorites_json, vod_progress_json, watchlist_json, prefs_json, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET favorites_json = excluded.favorites_json, vod_progress_json = excluded.vod_progress_json, watchlist_json = excluded.watchlist_json, prefs_json = excluded.prefs_json, updated_at = excluded.updated_at"
       )
-      .bind(auth.account.id, JSON.stringify(nextFavs), JSON.stringify(nextVod), JSON.stringify(nextWatch), now)
+      .bind(auth.account.id, JSON.stringify(nextFavs), JSON.stringify(nextVod), JSON.stringify(nextWatch), JSON.stringify(nextPrefs), now)
       .run();
 
     return jsonResponse({
@@ -207,6 +236,7 @@ export async function onRequestPost(context) {
       favorites: nextFavs,
       vod_progress: nextVod,
       watchlist: nextWatch,
+      prefs: nextPrefs,
       updated_at: now,
     });
   } catch (err) {

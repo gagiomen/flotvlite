@@ -547,6 +547,7 @@ async function bootstrapLicensedPlayer(playAfter = true) {
   if (Array.isArray(boot.watchlist)) {
     localStorage.setItem('flolite_movies_watchlist', JSON.stringify(boot.watchlist));
   }
+  hydrateParentalPrefs(boot.prefs);
 
   ensureVodCatalogLoaded().then(() => renderVodContinueWatching()).catch(() => {});
   const savedMode = localStorage.getItem('flolite_last_mode') || 'tv';
@@ -1165,6 +1166,15 @@ function buildCategories() {
     const icon = getCategoryIcon(cat, state.currentMode);
     chip.innerHTML = `<span class="category-icon">${icon}</span><span class="category-text">${cat}</span>`;
     chip.addEventListener('click', () => {
+      if (normalizeCategory(cat) === 'adult' && !getParentalPrefs().adult_unlocked) {
+        promptWebAdultPin(() => {
+          state.currentCategory = cat;
+          document.querySelectorAll('.category-chip').forEach(el => el.classList.remove('active'));
+          chip.classList.add('active');
+          filterAndRenderChannels();
+        });
+        return;
+      }
       state.currentCategory = cat;
       document.querySelectorAll('.category-chip').forEach(el => el.classList.remove('active'));
       chip.classList.add('active');
@@ -1172,6 +1182,90 @@ function buildCategories() {
     });
     dom.categoriesBar.appendChild(chip);
   });
+}
+
+// Parental PIN (0000 default, Cloud-synced across all 5 devices on account)
+function getParentalPrefs() {
+  const pin = localStorage.getItem('flolite_parental_pin') || '0000';
+  const unlocked = localStorage.getItem('flolite_adult_unlocked') === '1';
+  return { parental_pin: /^\d{4}$/.test(pin) ? pin : '0000', adult_unlocked: unlocked };
+}
+
+function hydrateParentalPrefs(prefs) {
+  if (!prefs || typeof prefs !== 'object') return;
+  if (/^\d{4}$/.test(String(prefs.parental_pin || ''))) {
+    localStorage.setItem('flolite_parental_pin', String(prefs.parental_pin));
+  }
+  if (prefs.adult_unlocked !== undefined) {
+    localStorage.setItem('flolite_adult_unlocked', prefs.adult_unlocked ? '1' : '0');
+  }
+  updateParentalSettingsUi();
+}
+
+function pushParentalPrefsToCloud() {
+  if (!currentBootSessionToken) return;
+  const p = getParentalPrefs();
+  fetch('/api/sync', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${currentBootSessionToken}` },
+    body: JSON.stringify({ prefs: p }),
+  }).catch(() => {});
+}
+
+function updateParentalSettingsUi() {
+  const st = document.getElementById('parental-status-text');
+  const btn = document.getElementById('btn-toggle-adult-lock');
+  const p = getParentalPrefs();
+  if (st) {
+    st.textContent = p.adult_unlocked
+      ? `Status: 🔓 Deblocat (Conținutul Adult & 18+ este permis • PIN curent salvat în cloud)`
+      : `Status: 🔒 Blocat (Se cere PIN la canale Adult & conținut 18+ • Default: 0000)`;
+  }
+  if (btn) {
+    btn.textContent = p.adult_unlocked ? '🔒 Blochează Adult & 18+' : '🔓 Deblochează 18+ cu PIN';
+  }
+}
+
+function promptWebAdultPin(onUnlocked) {
+  const p = getParentalPrefs();
+  if (p.adult_unlocked) {
+    onUnlocked();
+    return;
+  }
+  const entered = window.prompt('🔒 Conținut 18+ protejat cu PIN.\nIntrodu codul PIN (implicit 0000):', '');
+  if (entered === null) return;
+  if (String(entered).trim() === p.parental_pin) {
+    localStorage.setItem('flolite_adult_unlocked', '1');
+    updateParentalSettingsUi();
+    pushParentalPrefsToCloud();
+    onUnlocked();
+  } else {
+    alert('❌ PIN incorect! Verifică sau resetează PIN-ul din Setări.');
+  }
+}
+
+// Auto-Play & Netflix-style "Are you still watching?" guard (3 consecutive auto episodes)
+let vodConsecutiveAutoEps = 0;
+function showStillWatchingPrompt(label, onContinue, onStop) {
+  const modal = document.getElementById('still-watching-modal');
+  const desc = document.getElementById('still-watching-desc');
+  const btnCont = document.getElementById('btn-still-continue');
+  const btnStop = document.getElementById('btn-still-stop');
+  if (!modal || !btnCont || !btnStop) {
+    onContinue();
+    return;
+  }
+  if (desc) desc.textContent = label || 'Au rulat mai multe episoade automat. Mai ești acolo și dorești să continui?';
+  modal.classList.remove('hidden');
+  btnCont.onclick = () => {
+    modal.classList.add('hidden');
+    vodConsecutiveAutoEps = 0;
+    onContinue();
+  };
+  btnStop.onclick = () => {
+    modal.classList.add('hidden');
+    if (onStop) onStop();
+  };
 }
 
 // Filter and Render Channel Cards
@@ -1489,6 +1583,10 @@ function tryPlayVideoWithAutoplayFallback(videoEl) {
 
 // Play Channel (non-blocking 48h playback verification for 0ms stream startup)
 async function playChannel(channel) {
+  if (channel && normalizeCategory(channel.group).includes('adult') && !getParentalPrefs().adult_unlocked) {
+    promptWebAdultPin(() => playChannel(channel));
+    return;
+  }
   const playSeq = ++state.playSeq;
   state.currentChannel = channel;
   localStorage.setItem('flolite_last_channel_id', channel.id);
@@ -3137,6 +3235,24 @@ function setupEventListeners() {
     dom.btnPlayPause.textContent = '▶';
     showControls(false);
     releaseScreenWakeLock();
+    // Auto-play next Cartoonix VOD episode with Netflix-style "Are you still watching?" guard
+    if (state.currentMode === 'vod' && state.currentVodShow && Array.isArray(state.currentVodShow.episodes) && state.currentVodEpisode) {
+      const eps = state.currentVodShow.episodes;
+      const curIdx = eps.findIndex(e => Number(e.number) === Number(state.currentVodEpisode.number));
+      if (curIdx >= 0 && curIdx + 1 < eps.length) {
+        const nextEp = eps[curIdx + 1];
+        vodConsecutiveAutoEps++;
+        if (vodConsecutiveAutoEps >= 3) {
+          showStillWatchingPrompt(
+            `Ai urmărit 3 episoade la rând din „${state.currentVodShow.title}”. Continui cu Ep. ${nextEp.number}?`,
+            () => playCartoonixEpisode(state.currentVodShow, nextEp, 0, true),
+            () => { dom.video.pause(); }
+          );
+        } else {
+          playCartoonixEpisode(state.currentVodShow, nextEp, 0, true);
+        }
+      }
+    }
   });
 }
 
@@ -3173,8 +3289,79 @@ function setupSettings() {
     dom.proxyModeSelect.value = state.proxyMode;
     dom.customProxyInput.value = state.customProxyUrl;
     dom.customProxyGroup.classList.toggle('hidden', state.proxyMode !== 'custom');
+    updateParentalSettingsUi();
     dom.settingsModal.classList.remove('hidden');
   });
+
+  const btnToggleAdult = document.getElementById('btn-toggle-adult-lock');
+  const verifyBox = document.getElementById('parental-pin-verify-box');
+  const inpVerify = document.getElementById('inp-parental-verify-pin');
+  const btnConfirmVerify = document.getElementById('btn-confirm-parental-pin');
+  const btnShowChangePin = document.getElementById('btn-show-change-pin');
+  const changeBox = document.getElementById('parental-pin-change-box');
+  const inpOldPin = document.getElementById('inp-parental-old-pin');
+  const inpNewPin = document.getElementById('inp-parental-new-pin');
+  const btnSaveNewPin = document.getElementById('btn-save-new-pin');
+
+  if (btnToggleAdult) {
+    btnToggleAdult.onclick = () => {
+      const p = getParentalPrefs();
+      if (p.adult_unlocked) {
+        localStorage.setItem('flolite_adult_unlocked', '0');
+        updateParentalSettingsUi();
+        pushParentalPrefsToCloud();
+        renderCategories();
+        filterAndRenderChannels();
+        moviesState.catalog = null;
+        if (state.currentMode === 'movies') renderMoviesShowcase();
+      } else if (verifyBox) {
+        verifyBox.classList.toggle('hidden');
+        if (inpVerify) { inpVerify.value = ''; inpVerify.focus(); }
+      }
+    };
+  }
+  if (btnConfirmVerify && inpVerify) {
+    btnConfirmVerify.onclick = () => {
+      const p = getParentalPrefs();
+      if (inpVerify.value.trim() === p.parental_pin) {
+        localStorage.setItem('flolite_adult_unlocked', '1');
+        verifyBox?.classList.add('hidden');
+        updateParentalSettingsUi();
+        pushParentalPrefsToCloud();
+        moviesState.catalog = null;
+        if (state.currentMode === 'movies') renderMoviesShowcase();
+      } else {
+        alert('❌ PIN incorect!');
+      }
+    };
+  }
+  if (btnShowChangePin && changeBox) {
+    btnShowChangePin.onclick = () => {
+      changeBox.classList.toggle('hidden');
+      if (inpOldPin) inpOldPin.focus();
+    };
+  }
+  if (btnSaveNewPin && inpOldPin && inpNewPin) {
+    btnSaveNewPin.onclick = () => {
+      const p = getParentalPrefs();
+      if (inpOldPin.value.trim() !== p.parental_pin) {
+        alert('❌ PIN-ul vechi este incorect!');
+        return;
+      }
+      const nextPin = inpNewPin.value.trim();
+      if (!/^\d{4}$/.test(nextPin)) {
+        alert('❌ PIN-ul nou trebuie să conțină exact 4 cifre!');
+        return;
+      }
+      localStorage.setItem('flolite_parental_pin', nextPin);
+      changeBox?.classList.add('hidden');
+      inpOldPin.value = '';
+      inpNewPin.value = '';
+      updateParentalSettingsUi();
+      pushParentalPrefsToCloud();
+      alert('✅ Noul PIN Parental a fost salvat și sincronizat în cloud pe cont!');
+    };
+  }
 
   dom.btnCloseSettings.addEventListener('click', () => dom.settingsModal.classList.add('hidden'));
 
@@ -3943,7 +4130,8 @@ function closeVodModal() {
   }
 }
 
-async function playCartoonixEpisode(show, episode, resumeMs = 0) {
+async function playCartoonixEpisode(show, episode, resumeMs = 0, isAutoNext = false) {
+  if (!isAutoNext) vodConsecutiveAutoEps = 0;
   const canPlay = await notifyPlaybackStarted();
   if (!canPlay) return;
 
@@ -4556,7 +4744,11 @@ function togglePlayerMoreMenu() {
 // ============================================================
 const moviesState = {
   genre: 'all',
+  filterType: 'all',
   catalog: null,
+  heroSlides: [],
+  heroSlideIdx: 0,
+  heroTimer: null,
   searchQuery: '',
   searchTimer: null,
   initializedUi: false,
@@ -4572,6 +4764,8 @@ const moviesState = {
   subCues: [],
   subOffsetSec: 0,
   subSize: 'md',
+  skipSegments: null,
+  consecutiveAutoEps: 0,
   failoverTimer: null,
   progressTimer: null,
   nextEpCancelled: false,
@@ -4750,6 +4944,19 @@ function initMoviesToolbarOnce() {
   if (moviesState.initializedUi) return;
   moviesState.initializedUi = true;
 
+  const typeWrap = document.getElementById('movies-type-pills');
+  if (typeWrap) {
+    typeWrap.querySelectorAll('.movies-genre-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        typeWrap.querySelectorAll('.movies-genre-pill').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        moviesState.filterType = btn.dataset.mtype || 'all';
+        moviesState.catalog = null;
+        renderMoviesShowcase();
+      });
+    });
+  }
+
   const pillsWrap = document.getElementById('movies-genre-pills');
   if (pillsWrap) {
     pillsWrap.querySelectorAll('.movies-genre-pill').forEach(btn => {
@@ -4848,7 +5055,56 @@ async function syncMoviesCloudDown() {
     if (Array.isArray(data.watchlist)) {
       localStorage.setItem('flolite_movies_watchlist', JSON.stringify(data.watchlist));
     }
+    if (data.prefs) {
+      hydrateParentalPrefs(data.prefs);
+    }
   } catch {}
+}
+
+function updateHeroSlideDisplay() {
+  const slides = moviesState.heroSlides || [];
+  if (!slides.length) return;
+  const idx = ((moviesState.heroSlideIdx % slides.length) + slides.length) % slides.length;
+  moviesState.heroSlideIdx = idx;
+  const h = slides[idx];
+  const heroBg = document.getElementById('movies-hero-backdrop');
+  const heroTitle = document.getElementById('movies-hero-title');
+  const heroDesc = document.getElementById('movies-hero-desc');
+  const heroYear = document.getElementById('movies-hero-year');
+  const heroRating = document.getElementById('movies-hero-rating');
+  const heroGenre = document.getElementById('movies-hero-genre');
+  const btnHeroPlay = document.getElementById('btn-movies-hero-play');
+  const btnHeroList = document.getElementById('btn-movies-hero-list');
+  const btnHeroInfo = document.getElementById('btn-movies-hero-info');
+  const dotsEl = document.getElementById('hero-slide-dots');
+
+  if (heroBg) heroBg.style.backgroundImage = h.backdrop ? `url('${h.backdrop}')` : 'linear-gradient(125deg, #1e293b, #312e81)';
+  if (heroTitle) heroTitle.textContent = h.title;
+  if (heroDesc) heroDesc.textContent = h.overview || 'Titlu recomandat în catalogul Flo Lite TV.';
+  if (heroYear) heroYear.textContent = h.year ? String(h.year) : 'Nou';
+  if (heroRating) heroRating.textContent = `★ ${h.rating || '8.0'}`;
+  if (heroGenre) heroGenre.textContent = h.genreText || 'Cinema';
+  if (dotsEl) dotsEl.textContent = `${idx + 1} / ${slides.length}`;
+
+  const prog = getMovieProgressEntry(h.id);
+  if (btnHeroPlay) {
+    btnHeroPlay.textContent = (prog && !prog.completed && prog.positionSeconds > 10)
+      ? `▶ Continuă de la ${formatTimeMmSs(prog.positionSeconds)}`
+      : '▶ Redă';
+    btnHeroPlay.onclick = () => startMoviesPlayback(h, prog ? prog.season : 1, prog ? prog.episode : 1, prog && !prog.completed ? prog.positionSeconds : 0);
+  }
+  const updateHeroListBtn = () => {
+    if (btnHeroList) btnHeroList.textContent = isInMoviesWatchlist(h.id) ? '✓ În Lista Mea' : '+ Lista Mea';
+  };
+  updateHeroListBtn();
+  if (btnHeroList) {
+    btnHeroList.onclick = () => {
+      toggleMoviesWatchlist(h);
+      updateHeroListBtn();
+      renderMoviesShowcase();
+    };
+  }
+  if (btnHeroInfo) btnHeroInfo.onclick = () => openMovieDetailsModal(h);
 }
 
 async function renderMoviesShowcase() {
@@ -4860,7 +5116,8 @@ async function renderMoviesShowcase() {
     swimEl.innerHTML = '<div style="color:#94a3b8;font-size:14px;padding:12px 0;">Se încarcă catalogul Filme & Seriale...</div>';
     try {
       await syncMoviesCloudDown();
-      const res = await fetch(`/api/movies/catalog?genre=${encodeURIComponent(moviesState.genre)}`);
+      const incAdult = getParentalPrefs().adult_unlocked ? '&include_adult=1' : '';
+      const res = await fetch(`/api/movies/catalog?genre=${encodeURIComponent(moviesState.genre)}&type=${encodeURIComponent(moviesState.filterType || 'all')}${incAdult}`);
       const data = await res.json();
       if (data && data.ok) moviesState.catalog = data;
     } catch {}
@@ -4872,46 +5129,25 @@ async function renderMoviesShowcase() {
     return;
   }
 
-  const h = cat.hero || (cat.popularMovies && cat.popularMovies[0]);
-  if (h) {
-    const heroBg = document.getElementById('movies-hero-backdrop');
-    const heroTitle = document.getElementById('movies-hero-title');
-    const heroDesc = document.getElementById('movies-hero-desc');
-    const heroYear = document.getElementById('movies-hero-year');
-    const heroRating = document.getElementById('movies-hero-rating');
-    const heroGenre = document.getElementById('movies-hero-genre');
-    const btnHeroPlay = document.getElementById('btn-movies-hero-play');
-    const btnHeroList = document.getElementById('btn-movies-hero-list');
-    const btnHeroInfo = document.getElementById('btn-movies-hero-info');
-
-    if (heroBg) {
-      heroBg.style.backgroundImage = h.backdrop ? `url('${h.backdrop}')` : 'linear-gradient(125deg, #1e293b, #312e81)';
+  const slides = (Array.isArray(cat.heroCarousel) && cat.heroCarousel.length)
+    ? cat.heroCarousel
+    : (cat.hero ? [cat.hero] : (cat.popularMovies || []).slice(0, 5));
+  moviesState.heroSlides = slides;
+  if (slides.length) {
+    updateHeroSlideDisplay();
+    const prevBtn = document.getElementById('btn-hero-prev');
+    const nextBtn = document.getElementById('btn-hero-next');
+    if (prevBtn) prevBtn.onclick = () => { moviesState.heroSlideIdx--; updateHeroSlideDisplay(); };
+    if (nextBtn) nextBtn.onclick = () => { moviesState.heroSlideIdx++; updateHeroSlideDisplay(); };
+    clearInterval(moviesState.heroTimer);
+    if (slides.length > 1) {
+      moviesState.heroTimer = setInterval(() => {
+        if (state.currentMode === 'movies') {
+          moviesState.heroSlideIdx++;
+          updateHeroSlideDisplay();
+        }
+      }, 8000);
     }
-    if (heroTitle) heroTitle.textContent = h.title;
-    if (heroDesc) heroDesc.textContent = h.overview || 'Titlu recomandat în catalogul Flo Lite TV.';
-    if (heroYear) heroYear.textContent = h.year ? String(h.year) : 'Nou';
-    if (heroRating) heroRating.textContent = `★ ${h.rating || '8.0'}`;
-    if (heroGenre) heroGenre.textContent = h.genreText || 'Cinema';
-
-    const prog = getMovieProgressEntry(h.id);
-    if (btnHeroPlay) {
-      btnHeroPlay.textContent = (prog && !prog.completed && prog.positionSeconds > 10)
-        ? `▶ Continuă de la ${formatTimeMmSs(prog.positionSeconds)}`
-        : '▶ Redă';
-      btnHeroPlay.onclick = () => startMoviesPlayback(h, prog ? prog.season : 1, prog ? prog.episode : 1, prog && !prog.completed ? prog.positionSeconds : 0);
-    }
-    const updateHeroListBtn = () => {
-      if (btnHeroList) btnHeroList.textContent = isInMoviesWatchlist(h.id) ? '✓ În Lista Mea' : '+ Lista Mea';
-    };
-    updateHeroListBtn();
-    if (btnHeroList) {
-      btnHeroList.onclick = () => {
-        toggleMoviesWatchlist(h);
-        updateHeroListBtn();
-        renderMoviesShowcase();
-      };
-    }
-    if (btnHeroInfo) btnHeroInfo.onclick = () => openMovieDetailsModal(h);
   }
 
   const continueItems = getContinueWatchingMovies();
@@ -4919,9 +5155,19 @@ async function renderMoviesShowcase() {
   const lanes = [];
   if (continueItems.length) lanes.push({ title: '⏱️ Continuă vizionarea', items: continueItems });
   if (watchlistItems.length) lanes.push({ title: '📌 Lista Mea', items: watchlistItems });
-  if (cat.popularMovies && cat.popularMovies.length) lanes.push({ title: '🔥 Filme Populare', items: cat.popularMovies });
-  if (cat.trendingSeries && cat.trendingSeries.length) lanes.push({ title: '📈 Seriale în Tendințe', items: cat.trendingSeries });
-  if (cat.recent && cat.recent.length) lanes.push({ title: '✨ Adăugate Recent', items: cat.recent });
+  if (moviesState.filterType === 'collections') {
+    if (cat.collections && cat.collections.length) lanes.push({ title: '📦 Colecții Celebre (Avengers, John Wick, Harry Potter, Dune)', items: cat.collections });
+  } else if (moviesState.filterType === 'top_rated') {
+    if (cat.topRated && cat.topRated.length) lanes.push({ title: '⭐ Top IMDb — Cele mai apreciate', items: cat.topRated });
+  } else {
+    if (cat.topRated && cat.topRated.length && moviesState.filterType === 'all' && moviesState.genre === 'all') {
+      lanes.push({ title: '⭐ Top IMDb — Cele mai apreciate', items: cat.topRated });
+    }
+    if (cat.popularMovies && cat.popularMovies.length) lanes.push({ title: '🔥 Filme Populare', items: cat.popularMovies });
+    if (cat.trendingSeries && cat.trendingSeries.length) lanes.push({ title: '📈 Seriale în Tendințe', items: cat.trendingSeries });
+    if (cat.collections && cat.collections.length) lanes.push({ title: '📦 Colecții & Francize', items: cat.collections });
+    if (cat.recent && cat.recent.length) lanes.push({ title: '✨ Adăugate Recent', items: cat.recent });
+  }
 
   swimEl.innerHTML = '';
   lanes.forEach(lane => {
@@ -4986,6 +5232,7 @@ async function openMovieDetailsModal(baseItem) {
   let item = { ...baseItem };
   let seasons = [];
   let episodes = [];
+  let similarItems = [];
   let activeSeason = Number(baseItem.season || 1);
   let resolvedCache = null;
 
@@ -4999,6 +5246,7 @@ async function openMovieDetailsModal(baseItem) {
       if (data.item) item = { ...item, ...data.item };
       if (Array.isArray(data.seasons) && data.seasons.length) seasons = data.seasons;
       if (Array.isArray(data.episodes)) episodes = data.episodes;
+      if (Array.isArray(data.similar)) similarItems = data.similar;
     }
   };
 
@@ -5072,7 +5320,13 @@ async function openMovieDetailsModal(baseItem) {
         </div>
       </div>
       ${episodesHtml}
+      ${similarItems.length ? '<div class="similar-strip-hdr">🎯 Titluri Similare</div><div class="movie-lane-row" id="modal-similar-row"></div>' : ''}
     `;
+
+    const simRow = document.getElementById('modal-similar-row');
+    if (simRow && similarItems.length) {
+      similarItems.forEach(sim => simRow.appendChild(buildMoviePosterCard(sim)));
+    }
 
     const playBtn = document.getElementById('btn-modal-movie-play');
     if (playBtn) {
@@ -5149,7 +5403,12 @@ async function openMovieDetailsModal(baseItem) {
   renderModalContent();
 }
 
-async function startMoviesPlayback(item, season = 1, episode = 1, resumeSeconds = 0, episodesList = [], preferredSourceIdx = 0) {
+async function startMoviesPlayback(item, season = 1, episode = 1, resumeSeconds = 0, episodesList = [], preferredSourceIdx = 0, isAutoNext = false) {
+  if (item && item.adult && !getParentalPrefs().adult_unlocked) {
+    promptWebAdultPin(() => startMoviesPlayback(item, season, episode, resumeSeconds, episodesList, preferredSourceIdx, isAutoNext));
+    return;
+  }
+  if (!isAutoNext) moviesState.consecutiveAutoEps = 0;
   const overlay = document.getElementById('movies-player-overlay');
   const video = document.getElementById('movies-video-player');
   const embedFrame = document.getElementById('movies-embed-frame');
@@ -5191,15 +5450,18 @@ async function startMoviesPlayback(item, season = 1, episode = 1, resumeSeconds 
     const data = await res.json();
     moviesState.sources = (data && data.sources) || [];
     moviesState.subtitles = (data && data.subtitles) || [];
+    moviesState.skipSegments = (data && data.skipSegments) || null;
     moviesState.embedFallbackUrl = (data && data.embedFallbackUrl) || '';
 
     renderMoviesSourceMenu();
     renderMoviesSubtitleMenu();
 
-    // Auto-select Romanian subtitle if available
+    // Auto-select Romanian subtitle with fallback to English
     const roIdx = moviesState.subtitles.findIndex(s => s.lang === 'ro');
-    if (roIdx >= 0) {
-      await selectMovieSubtitle(roIdx);
+    const enIdx = moviesState.subtitles.findIndex(s => s.lang === 'en');
+    const bestSubIdx = roIdx >= 0 ? roIdx : enIdx;
+    if (bestSubIdx >= 0) {
+      await selectMovieSubtitle(bestSubIdx);
     } else {
       moviesState.activeSubIdx = -1;
       moviesState.subCues = [];
@@ -5299,6 +5561,17 @@ function playMovieSourceIndex(idx, resumeSeconds = 0) {
     moviesState.playerHls = hls;
     hls.loadSource(streamUrl);
     hls.attachMedia(video);
+    hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
+      try {
+        const tracks = hls.audioTracks || [];
+        const enIdx = tracks.findIndex(t => {
+          const l = String(t.lang || '').toLowerCase();
+          const n = String(t.name || '').toLowerCase();
+          return l === 'en' || l === 'eng' || n.includes('english') || n.includes('eng');
+        });
+        if (enIdx >= 0 && hls.audioTrack !== enIdx) hls.audioTrack = enIdx;
+      } catch {}
+    });
     hls.on(Hls.Events.MANIFEST_PARSED, onReadyToPlay);
     hls.on(Hls.Events.ERROR, (_, data) => {
       if (data && data.fatal) handleFailover(video.currentTime < 2);
@@ -5489,17 +5762,40 @@ function bindMoviesPlayerControlsOnce() {
     });
   }
 
-  const playNextEpisode = () => {
+  const playNextEpisode = (autoAdvance = false) => {
     if (!moviesState.activeItem || moviesState.activeItem.type !== 'series') return;
     const nextEpNum = Number(moviesState.activeEpisode) + 1;
     const hasNext = moviesState.activeEpisodesList.some(e => Number(e.episodeNumber) === nextEpNum);
-    if (hasNext) {
-      saveMoviesCloudProgress(true);
-      startMoviesPlayback(moviesState.activeItem, moviesState.activeSeason, nextEpNum, 0, moviesState.activeEpisodesList);
+    if (!hasNext) return;
+    if (autoAdvance) {
+      moviesState.consecutiveAutoEps++;
+      if (moviesState.consecutiveAutoEps >= 3) {
+        showStillWatchingPrompt(
+          `Ai vizionat 3 episoade la rând din „${moviesState.activeItem.title}”. Continui cu E${nextEpNum}?`,
+          () => {
+            saveMoviesCloudProgress(true);
+            startMoviesPlayback(moviesState.activeItem, moviesState.activeSeason, nextEpNum, 0, moviesState.activeEpisodesList, 0, true);
+          },
+          () => closePlayer()
+        );
+        return;
+      }
     }
+    saveMoviesCloudProgress(true);
+    startMoviesPlayback(moviesState.activeItem, moviesState.activeSeason, nextEpNum, 0, moviesState.activeEpisodesList, 0, autoAdvance);
   };
-  if (btnNextNow) btnNextNow.onclick = playNextEpisode;
+  if (btnNextNow) btnNextNow.onclick = () => playNextEpisode(false);
   if (btnNextCancel) btnNextCancel.onclick = () => { moviesState.nextEpCancelled = true; nextCard?.classList.add('hidden'); };
+
+  const skipBtn = document.getElementById('btn-mp-skip-intro');
+  if (skipBtn && video) {
+    skipBtn.onclick = () => {
+      if (moviesState.skipSegments && moviesState.skipSegments.introEnd > 0) {
+        video.currentTime = moviesState.skipSegments.introEnd;
+        skipBtn.classList.add('hidden');
+      }
+    };
+  }
 
   if (video) {
     video.addEventListener('play', () => { if (playBtn) playBtn.textContent = '⏸'; });
@@ -5523,6 +5819,15 @@ function bindMoviesPlayerControlsOnce() {
         }
       }
 
+      // Skip Intro button visibility (TheIntroDB)
+      const skipBtnEl = document.getElementById('btn-mp-skip-intro');
+      if (skipBtnEl && moviesState.skipSegments && moviesState.skipSegments.introStart >= 0 && moviesState.skipSegments.introEnd > moviesState.skipSegments.introStart) {
+        const inIntro = cur >= moviesState.skipSegments.introStart && cur < moviesState.skipSegments.introEnd - 1;
+        skipBtnEl.classList.toggle('hidden', !inIntro);
+      } else if (skipBtnEl) {
+        skipBtnEl.classList.add('hidden');
+      }
+
       // 15s before end -> Auto-Play Next Episode Card for series
       if (moviesState.activeItem && moviesState.activeItem.type === 'series' && dur > 60 && !moviesState.nextEpCancelled) {
         const rem = Math.ceil(dur - cur);
@@ -5537,7 +5842,7 @@ function bindMoviesPlayerControlsOnce() {
     video.addEventListener('ended', () => {
       saveMoviesCloudProgress(true);
       if (moviesState.activeItem && moviesState.activeItem.type === 'series' && !moviesState.nextEpCancelled) {
-        playNextEpisode();
+        playNextEpisode(true);
       }
     });
   }

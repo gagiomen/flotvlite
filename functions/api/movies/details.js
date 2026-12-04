@@ -17,12 +17,13 @@ export async function onRequestGet(context) {
   }
 
   try {
-    const cacheKey = `movies_details_v1_${type}_${tmdbId}_${seasonParam || "base"}`;
+    const cacheKey = `movies_details_v2_${type}_${tmdbId}_${seasonParam || "base"}`;
     const payload = await cachedCompute(cacheKey, 1800, async () => {
       const endpoint = type === "series" ? `/tv/${tmdbId}` : `/movie/${tmdbId}`;
-      const [roData, extData] = await Promise.all([
+      const [roData, extData, recData] = await Promise.all([
         tmdbGet(endpoint, env),
         tmdbGet(`${endpoint}/external_ids`, env).catch(() => ({})),
+        tmdbGet(`${endpoint}/recommendations`, env, { page: "1" }).catch(() => ({ results: [] })),
       ]);
 
       let item = normalizeTmdbItem(roData, type);
@@ -71,7 +72,20 @@ export async function onRequestGet(context) {
         }
       }
 
-      return { ok: true, item, seasons, episodes };
+      let rawSim = (recData && Array.isArray(recData.results) && recData.results.length)
+        ? recData.results
+        : [];
+      if (!rawSim.length) {
+        const simFb = await tmdbGet(`${endpoint}/similar`, env, { page: "1" }).catch(() => ({ results: [] }));
+        rawSim = (simFb && simFb.results) || [];
+      }
+      const similar = rawSim
+        .filter((x) => x && Number(x.vote_count || 0) >= 5 && !x.adult)
+        .map((x) => normalizeTmdbItem(x, type))
+        .filter(Boolean)
+        .slice(0, 12);
+
+      return { ok: true, item, seasons, episodes, similar };
     });
 
     return jsonResponse(payload);

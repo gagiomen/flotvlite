@@ -1,5 +1,5 @@
 import { extractBearerOrParamToken, handleOptions, jsonResponse, verifyActiveSessionWithDb } from "../_shared.js";
-import { fetchOpenSubtitles, resolveVidSrcBuzzSources, resolveVixSrcSources, tmdbGet } from "./_provider.js";
+import { fetchOpenSubtitles, fetchTheIntroDb, resolveVidSrcBuzzSources, resolveVixSrcSources, tmdbGet } from "./_provider.js";
 
 export async function onRequestOptions() {
   return handleOptions();
@@ -31,16 +31,18 @@ export async function onRequestGet(context) {
       if (ext && ext.imdb_id) imdbId = ext.imdb_id;
     }
 
-    const [vixRes, buzzRes, subsRes] = await Promise.allSettled([
+    const [vixRes, buzzRes, subsRes, introRes] = await Promise.allSettled([
       resolveVixSrcSources({ type, tmdbId, origin, sessionToken: st, season, episode }),
       resolveVidSrcBuzzSources({ type, tmdbId, origin, sessionToken: st, season, episode }),
       fetchOpenSubtitles({ imdbId, type, season, episode, origin, sessionToken: st }),
+      fetchTheIntroDb({ tmdbId, type, season, episode }),
     ]);
 
     const vixSources = vixRes.status === "fulfilled" ? vixRes.value : [];
     const buzzSources = buzzRes.status === "fulfilled" ? buzzRes.value : [];
     const sources = [...vixSources, ...buzzSources];
     const subtitles = subsRes.status === "fulfilled" ? subsRes.value : [];
+    const skipSegments = introRes.status === "fulfilled" ? introRes.value : null;
 
     const embedFallbackUrl = type === "series"
       ? `https://vixsrc.to/tv/${encodeURIComponent(tmdbId)}/${season}/${episode}`
@@ -55,6 +57,7 @@ export async function onRequestGet(context) {
       episode,
       sources,
       subtitles,
+      skipSegments,
       embedFallbackUrl,
     });
   } catch (err) {

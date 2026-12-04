@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS cloud_sync (
   favorites_json TEXT NOT NULL DEFAULT '[]',
   vod_progress_json TEXT NOT NULL DEFAULT '[]',
   watchlist_json TEXT NOT NULL DEFAULT '[]',
+  prefs_json TEXT NOT NULL DEFAULT '{}',
   updated_at INTEGER NOT NULL,
   FOREIGN KEY (account_id) REFERENCES accounts(id)
 );

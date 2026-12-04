@@ -156,13 +156,17 @@ export async function onRequestPost(context) {
     try {
       await env.DB.prepare("ALTER TABLE cloud_sync ADD COLUMN watchlist_json TEXT NOT NULL DEFAULT '[]'").run();
     } catch {}
+    try {
+      await env.DB.prepare("ALTER TABLE cloud_sync ADD COLUMN prefs_json TEXT NOT NULL DEFAULT '{}'").run();
+    } catch {}
     const syncRow = await env.DB
-      .prepare("SELECT favorites_json, vod_progress_json, watchlist_json, updated_at FROM cloud_sync WHERE account_id = ?")
+      .prepare("SELECT favorites_json, vod_progress_json, watchlist_json, prefs_json, updated_at FROM cloud_sync WHERE account_id = ?")
       .bind(acc.id)
       .first();
     let favorites = [];
     let vodProgress = [];
     let watchlist = [];
+    let prefs = { parental_pin: "0000", adult_unlocked: false };
     try {
       if (syncRow && syncRow.favorites_json) favorites = JSON.parse(syncRow.favorites_json);
     } catch {}
@@ -171,6 +175,15 @@ export async function onRequestPost(context) {
     } catch {}
     try {
       if (syncRow && syncRow.watchlist_json) watchlist = JSON.parse(syncRow.watchlist_json);
+    } catch {}
+    try {
+      if (syncRow && syncRow.prefs_json) {
+        const p = JSON.parse(syncRow.prefs_json);
+        if (p && typeof p === "object") {
+          prefs.parental_pin = /^\d{4}$/.test(String(p.parental_pin || "")) ? String(p.parental_pin) : "0000";
+          prefs.adult_unlocked = Boolean(p.adult_unlocked);
+        }
+      }
     } catch {}
 
     const sessionToken = await signAccountSessionToken(secret, {
@@ -194,6 +207,7 @@ export async function onRequestPost(context) {
       favorites,
       vod_progress: vodProgress,
       watchlist,
+      prefs,
       channels,
     }, 200, buildHwCookieHeader(hwInfo.hardwareFp));
   } catch (err) {
