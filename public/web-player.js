@@ -937,6 +937,7 @@ function buildCategories() {
       'Cartoonix Live',
       'Muzică',
       'Muzica Folclorica',
+      'Religioase',
       'Moldova',
       'Adult'
     ];

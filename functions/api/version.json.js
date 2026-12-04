@@ -8,19 +8,19 @@ export async function onRequestGet(context) {
   const origin = new URL(context.request.url).origin;
   return jsonResponse({
     tv: {
-      versionCode: 506,
-      versionName: "5.0.6-TV",
+      versionCode: 507,
+      versionName: "5.0.7-TV",
       apkUrl: `${origin}/FloLite-TV-v5.0.apk`,
-      changelog: "Eliminare surse tvron nefuncționale, sortare stream-uri după calitate, surse noi verificate.",
+      changelog: "Categorie nouă Religioase, zeci de canale upgradate la 1080p FHD, curățare catalog.",
     },
     mobile: {
-      versionCode: 503,
-      versionName: "5.0.3-Mobile",
+      versionCode: 504,
+      versionName: "5.0.4-Mobile",
       apkUrl: `${origin}/FloLite-Mobile-v5.0.apk`,
-      changelog: "Eliminare surse tvron nefuncționale, sortare stream-uri după calitate, surse noi verificate.",
+      changelog: "Categorie nouă Religioase, zeci de canale upgradate la 1080p FHD, curățare catalog.",
     },
     web: {
-      versionName: "5.0.4-Web",
+      versionName: "5.0.5-Web",
     },
     updated_at: "2026-12-04",
   });
