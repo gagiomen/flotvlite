@@ -4644,7 +4644,7 @@ function getContinueWatchingMovies() {
   for (const x of latestByMedia.values()) {
     const pos = Number(x.positionSeconds != null ? x.positionSeconds : Math.floor((x.positionMs || 0) / 1000));
     const dur = Number(x.durationSeconds != null ? x.durationSeconds : Math.floor((x.durationMs || 0) / 1000));
-    const pct = dur > 0 ? (pos * 100) / dur : 0;
+    const pct = dur > 0 ? Math.floor((pos * 100) / dur) : 0;
     if (x.completed || pct >= 92) {
       if (x.type === 'series' && Number(x.episode || 1) > 0) {
         out.push({
@@ -4666,7 +4666,7 @@ function getContinueWatchingMovies() {
       }
       continue;
     }
-    if (pct >= 3 && pct < 92) {
+    if (pos >= 10 || pct >= 1) {
       out.push({
         id,
         tmdbId: String(id).replace(/^(movie:|series:)/, ''),
@@ -4679,7 +4679,7 @@ function getContinueWatchingMovies() {
         year: '',
         season: Number(x.season || 1),
         episode: Number(x.episode || x.episodeNumber || 1),
-        progressPct: Math.round(pct),
+        progressPct: Math.max(2, Math.min(91, Math.round(pct))),
         resumeSeconds: pos,
         subtitleLabel: x.subtitle || (x.type === 'series' ? `S${x.season || 1} E${x.episode || 1} • ${formatTimeMmSs(pos)}` : `Continuă ${formatTimeMmSs(pos)}`),
       });
@@ -4828,7 +4828,22 @@ async function syncMoviesCloudDown() {
     if (!res.ok) return;
     const data = await res.json();
     if (Array.isArray(data.vod_progress) && data.vod_progress.length) {
-      localStorage.setItem('flolite_vod_progress', JSON.stringify(data.vod_progress));
+      const local = getVodProgressList();
+      const mergedMap = new Map();
+      for (const x of [...local, ...data.vod_progress]) {
+        if (!x) continue;
+        const cat = String(x.catalog || '').toUpperCase();
+        const mid = String(x.mediaId || x.id || x.title || '').toLowerCase();
+        const k = `${cat}::${mid}::${x.season || 1}::${x.episode || x.episodeNumber || 1}`;
+        const prev = mergedMap.get(k);
+        const ts = Number(x.updatedAt || x.timestamp || 0);
+        const pts = prev ? Number(prev.updatedAt || prev.timestamp || 0) : -1;
+        if (!prev || ts >= pts) mergedMap.set(k, x);
+      }
+      const merged = Array.from(mergedMap.values())
+        .sort((a, b) => (b.updatedAt || b.timestamp || 0) - (a.updatedAt || a.timestamp || 0))
+        .slice(0, 60);
+      localStorage.setItem('flolite_vod_progress', JSON.stringify(merged));
     }
     if (Array.isArray(data.watchlist)) {
       localStorage.setItem('flolite_movies_watchlist', JSON.stringify(data.watchlist));
@@ -5227,6 +5242,14 @@ function playMovieSourceIndex(idx, resumeSeconds = 0) {
 
   let manifestParsed = false;
   let videoPlaying = false;
+  let resumeApplied = false;
+  const applyResumeSeek = () => {
+    if (resumeApplied || resumeSeconds <= 5) return;
+    if (Number.isFinite(video.duration) && video.duration > resumeSeconds + 3) {
+      resumeApplied = true;
+      video.currentTime = resumeSeconds;
+    }
+  };
   const handleFailover = (forceOnFatal = false) => {
     if (videoPlaying || (!forceOnFatal && manifestParsed)) return;
     clearTimeout(moviesState.failoverTimer);
@@ -5250,16 +5273,16 @@ function playMovieSourceIndex(idx, resumeSeconds = 0) {
     videoPlaying = true;
     clearTimeout(moviesState.failoverTimer);
     if (statusBox) statusBox.classList.add('hidden');
+    applyResumeSeek();
   };
   video.addEventListener('playing', markPlaying, { once: true });
+  video.addEventListener('loadedmetadata', applyResumeSeek, { once: true });
 
   const onReadyToPlay = () => {
     manifestParsed = true;
     clearTimeout(moviesState.failoverTimer);
     if (statusBox) statusBox.classList.add('hidden');
-    if (resumeSeconds > 5 && video.duration > resumeSeconds) {
-      video.currentTime = resumeSeconds;
-    }
+    applyResumeSeek();
     video.play().catch(() => {});
   };
 
@@ -5268,6 +5291,7 @@ function playMovieSourceIndex(idx, resumeSeconds = 0) {
     const hls = new Hls({
       enableWorker: true,
       maxBufferLength: 30,
+      startPosition: resumeSeconds > 5 ? resumeSeconds : -1,
       manifestLoadingTimeOut: 15000,
       levelLoadingTimeOut: 15000,
       fragLoadingTimeOut: 20000,
@@ -5386,6 +5410,7 @@ function bindMoviesPlayerControlsOnce() {
   const rewBtn = document.getElementById('btn-mp-rew');
   const fwdBtn = document.getElementById('btn-mp-fwd');
   const muteBtn = document.getElementById('btn-mp-mute');
+  const aspectBtn = document.getElementById('btn-mp-aspect');
   const subBtn = document.getElementById('btn-mp-sub');
   const srcBtn = document.getElementById('btn-mp-src');
   const fsBtn = document.getElementById('btn-mp-fs');
@@ -5420,6 +5445,20 @@ function bindMoviesPlayerControlsOnce() {
   if (rewBtn && video) rewBtn.onclick = () => { video.currentTime = Math.max(0, (video.currentTime || 0) - 10); };
   if (fwdBtn && video) fwdBtn.onclick = () => { video.currentTime = Math.min(video.duration || 99999, (video.currentTime || 0) + 10); };
   if (muteBtn && video) muteBtn.onclick = () => { video.muted = !video.muted; muteBtn.textContent = video.muted ? '🔇' : '🔊'; };
+  if (aspectBtn && video) {
+    const arModes = [
+      { fit: 'contain', label: '📐 Original' },
+      { fit: 'cover', label: '📐 Zoom' },
+      { fit: 'fill', label: '📐 Extins' },
+    ];
+    let arIdx = 0;
+    aspectBtn.onclick = () => {
+      arIdx = (arIdx + 1) % arModes.length;
+      video.style.objectFit = arModes[arIdx].fit;
+      aspectBtn.textContent = arModes[arIdx].label;
+      showAspectToast(`Raport Aspect: ${arModes[arIdx].label.replace('📐 ', '')}`);
+    };
+  }
   if (fsBtn && overlay) fsBtn.onclick = () => {
     if (!document.fullscreenElement) overlay.requestFullscreen?.().catch(() => {});
     else document.exitFullscreen?.().catch(() => {});

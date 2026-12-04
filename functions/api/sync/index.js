@@ -97,7 +97,7 @@ function mergeVodProgress(existing, incoming) {
       const durSec = Number(item.durationSeconds != null ? item.durationSeconds : Math.floor(Number(item.durationMs || 0) / 1000));
       const posMs = Number(item.positionMs != null ? item.positionMs : posSec * 1000);
       const durMs = Number(item.durationMs != null ? item.durationMs : durSec * 1000);
-      const pct = durSec > 0 ? (posSec * 100) / durSec : 0;
+      const pct = durSec > 0 ? Math.floor((posSec * 100) / durSec) : 0;
       const completed = Boolean(item.completed || pct >= 92);
 
       byKey.set(key, {
