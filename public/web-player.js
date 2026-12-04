@@ -4771,6 +4771,23 @@ const moviesState = {
   nextEpCancelled: false,
 };
 
+function collectAllMovieSources(resolvedData) {
+  if (!resolvedData) return [];
+  const direct = Array.isArray(resolvedData.sources) ? resolvedData.sources : [];
+  const embeds = Array.isArray(resolvedData.embedSources) ? resolvedData.embedSources : [];
+  if (!embeds.length && resolvedData.embedFallbackUrl) {
+    embeds.push({
+      id: 'embed-fallback',
+      name: 'Server Embed • Browser',
+      provider: 'embed',
+      quality: 'Auto / HD',
+      type: 'embed',
+      embedUrl: resolvedData.embedFallbackUrl,
+    });
+  }
+  return [...direct, ...embeds];
+}
+
 function getMoviesWatchlist() {
   try { return JSON.parse(localStorage.getItem('flolite_movies_watchlist') || '[]') || []; } catch { return []; }
 }
@@ -5361,10 +5378,10 @@ async function openMovieDetailsModal(baseItem) {
             resolvedCache = await res.json();
           } catch {}
         }
-        const srcs = (resolvedCache && resolvedCache.sources) || [];
+        const srcs = collectAllMovieSources(resolvedCache);
         srcListEl.innerHTML = '';
         if (!srcs.length) {
-          srcListEl.innerHTML = '<div style="color:#fca5a5;">Nicio sursă directă găsită momentan. Se va folosi embed fallback la Redare.</div>';
+          srcListEl.innerHTML = '<div style="color:#fca5a5;">Nicio sursă disponibilă momentan.</div>';
           return;
         }
         srcs.forEach((s, idx) => {
@@ -5432,6 +5449,8 @@ async function startMoviesPlayback(item, season = 1, episode = 1, resumeSeconds 
 
   if (mpTitle) mpTitle.textContent = item.title;
   if (mpSub) mpSub.textContent = item.type === 'series' ? `Sezonul ${moviesState.activeSeason} • Episodul ${moviesState.activeEpisode}` : `${item.year || ''} • ${item.genreText || 'Film'}`;
+  const stage = document.getElementById('movies-player-stage');
+  if (stage) stage.classList.remove('embed-mode');
   if (embedFrame) { embedFrame.src = ''; embedFrame.classList.add('hidden'); }
   video.classList.remove('hidden');
   if (statusBox) statusBox.classList.remove('hidden');
@@ -5448,7 +5467,11 @@ async function startMoviesPlayback(item, season = 1, episode = 1, resumeSeconds 
 
     const res = await fetch(`/api/movies/resolve?st=${encodeURIComponent(currentBootSessionToken)}&type=${item.type}&tmdbId=${encodeURIComponent(item.tmdbId)}&imdbId=${encodeURIComponent(item.imdbId || '')}&season=${moviesState.activeSeason}&episode=${moviesState.activeEpisode}`);
     const data = await res.json();
-    moviesState.sources = (data && data.sources) || [];
+    if (res.status === 403) {
+      if (statusTxt) statusTxt.textContent = (data && data.error) || 'Sesiune expirată. Activează sau reîmprospătează contul.';
+      return;
+    }
+    moviesState.sources = collectAllMovieSources(data);
     moviesState.subtitles = (data && data.subtitles) || [];
     moviesState.skipSegments = (data && data.skipSegments) || null;
     moviesState.embedFallbackUrl = (data && data.embedFallbackUrl) || '';
@@ -5469,11 +5492,6 @@ async function startMoviesPlayback(item, season = 1, episode = 1, resumeSeconds 
 
     if (moviesState.sources.length) {
       playMovieSourceIndex(Math.min(preferredSourceIdx, moviesState.sources.length - 1), resumeSeconds);
-    } else if (moviesState.embedFallbackUrl && embedFrame) {
-      if (statusBox) statusBox.classList.add('hidden');
-      video.classList.add('hidden');
-      embedFrame.src = moviesState.embedFallbackUrl;
-      embedFrame.classList.remove('hidden');
     } else {
       if (statusTxt) statusTxt.textContent = 'Nicio sursă disponibilă pentru acest titlu.';
     }
@@ -5483,6 +5501,7 @@ async function startMoviesPlayback(item, season = 1, episode = 1, resumeSeconds 
 }
 
 function playMovieSourceIndex(idx, resumeSeconds = 0) {
+  const stage = document.getElementById('movies-player-stage');
   const video = document.getElementById('movies-video-player');
   const statusBox = document.getElementById('movies-player-status');
   const statusTxt = document.getElementById('movies-player-status-text');
@@ -5498,7 +5517,22 @@ function playMovieSourceIndex(idx, resumeSeconds = 0) {
 
   moviesState.activeSourceIdx = idx;
   const src = moviesState.sources[idx];
-  if (srcPill) srcPill.textContent = src.name;
+  if (srcPill) srcPill.textContent = `${src.name} ▾`;
+
+  if (src.type === 'embed' && embedFrame) {
+    if (stage) stage.classList.add('embed-mode');
+    if (statusBox) statusBox.classList.add('hidden');
+    try { video.pause(); video.removeAttribute('src'); } catch {}
+    video.classList.add('hidden');
+    embedFrame.src = src.embedUrl || moviesState.embedFallbackUrl;
+    embedFrame.classList.remove('hidden');
+    renderMoviesSourceMenu();
+    return;
+  }
+
+  if (stage) stage.classList.remove('embed-mode');
+  if (embedFrame) { embedFrame.src = ''; embedFrame.classList.add('hidden'); }
+  video.classList.remove('hidden');
   if (statusBox) statusBox.classList.remove('hidden');
   if (statusTxt) statusTxt.textContent = `Se conectează la ${src.name}...`;
 
@@ -5518,11 +5552,6 @@ function playMovieSourceIndex(idx, resumeSeconds = 0) {
     if (idx + 1 < moviesState.sources.length) {
       showAspectToast(`⚡ ${src.name} nu răspunde — comutare automată pe serverul următor...`);
       playMovieSourceIndex(idx + 1, resumeSeconds);
-    } else if (moviesState.embedFallbackUrl && embedFrame) {
-      if (statusBox) statusBox.classList.add('hidden');
-      video.classList.add('hidden');
-      embedFrame.src = moviesState.embedFallbackUrl;
-      embedFrame.classList.remove('hidden');
     } else {
       if (statusTxt) statusTxt.textContent = 'Toate serverele au expirat. Încearcă alt titlu sau server.';
     }
@@ -5705,9 +5734,13 @@ function bindMoviesPlayerControlsOnce() {
       try { moviesState.playerHls.destroy(); } catch {}
       moviesState.playerHls = null;
     }
+    const stage = document.getElementById('movies-player-stage');
+    if (stage) stage.classList.remove('embed-mode');
     if (video) { video.pause(); video.removeAttribute('src'); }
     const ef = document.getElementById('movies-embed-frame');
     if (ef) { ef.src = ''; ef.classList.add('hidden'); }
+    srcMenu?.classList.add('hidden');
+    subMenu?.classList.add('hidden');
     if (overlay) overlay.classList.add('hidden');
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     renderMoviesShowcase();
@@ -5738,6 +5771,11 @@ function bindMoviesPlayerControlsOnce() {
   };
   if (subBtn && subMenu) subBtn.onclick = () => { srcMenu?.classList.add('hidden'); subMenu.classList.toggle('hidden'); };
   if (srcBtn && srcMenu) srcBtn.onclick = () => { subMenu?.classList.add('hidden'); srcMenu.classList.toggle('hidden'); };
+  document.getElementById('mp-source-pill')?.addEventListener('click', () => {
+    if (!srcMenu) return;
+    subMenu?.classList.add('hidden');
+    srcMenu.classList.toggle('hidden');
+  });
   document.getElementById('btn-close-mp-sub')?.addEventListener('click', () => subMenu?.classList.add('hidden'));
   document.getElementById('btn-close-mp-src')?.addEventListener('click', () => srcMenu?.classList.add('hidden'));
 

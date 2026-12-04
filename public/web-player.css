@@ -3755,6 +3755,40 @@ body {
   height: 100%;
   object-fit: contain;
   background: #000;
+  border: 0;
+}
+.movies-embed-frame {
+  position: relative;
+  z-index: 1;
+}
+.mp-source-pill-btn {
+  cursor: pointer;
+  pointer-events: auto;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.mp-source-pill-btn:hover {
+  border-color: #00e5ff;
+  background: rgba(0, 229, 255, 0.16);
+}
+.movies-player-stage.embed-mode .movies-player-controls,
+.movies-player-stage.embed-mode .movies-sub-cue,
+.movies-player-stage.embed-mode #btn-mp-skip-intro,
+.movies-player-stage.embed-mode #movies-sub-menu,
+.movies-player-stage.embed-mode #movies-next-ep-card {
+  display: none !important;
+}
+.movies-player-stage.embed-mode .movies-player-top {
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(4, 7, 13, 0.78), transparent);
+}
+.movies-player-stage.embed-mode .movies-player-top button {
+  pointer-events: auto;
+}
+.movies-player-stage.embed-mode #movies-src-menu {
+  top: 62px;
+  bottom: auto;
+  right: 22px;
+  z-index: 30;
 }
 
 .movies-player-top {

@@ -44,9 +44,24 @@ export async function onRequestGet(context) {
     const subtitles = subsRes.status === "fulfilled" ? subsRes.value : [];
     const skipSegments = introRes.status === "fulfilled" ? introRes.value : null;
 
-    const embedFallbackUrl = type === "series"
-      ? `https://vixsrc.to/tv/${encodeURIComponent(tmdbId)}/${season}/${episode}`
-      : `https://vixsrc.to/movie/${encodeURIComponent(tmdbId)}`;
+    const isSeries = type === "series";
+    const idEnc = encodeURIComponent(tmdbId);
+    const epPath = isSeries ? `tv/${idEnc}/${season}/${episode}` : `movie/${idEnc}`;
+
+    const embedDefs = [
+      { id: "embed-cinelite", name: "Server 1 • CineLite Cinema", provider: "embed.cinelite.xyz", quality: "Auto / 4K • Sub RO", path: epPath, base: "https://embed.cinelite.xyz/" },
+      { id: "embed-vixsrc", name: "Server 2 • VixSrc Cloud", provider: "vixsrc.to", quality: "Auto / 1080p", path: epPath, base: "https://vixsrc.to/" },
+      { id: "embed-vidlink", name: "Server 3 • VidLink Mirror", provider: "vidlink.pro", quality: "Auto / HD", path: `${epPath}?primaryColor=00e5ff&autoplay=true`, base: "https://vidlink.pro/" },
+    ];
+    const embedSources = embedDefs.map((e) => ({
+      id: e.id,
+      name: e.name,
+      provider: e.provider,
+      quality: e.quality,
+      type: "embed",
+      embedUrl: `${e.base}${e.path}`,
+    }));
+    const embedFallbackUrl = embedSources[0].embedUrl;
 
     return jsonResponse({
       ok: true,
@@ -56,6 +71,7 @@ export async function onRequestGet(context) {
       season,
       episode,
       sources,
+      embedSources,
       subtitles,
       skipSegments,
       embedFallbackUrl,
