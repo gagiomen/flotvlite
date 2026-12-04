@@ -8,20 +8,20 @@ export async function onRequestGet(context) {
   const origin = new URL(context.request.url).origin;
   return jsonResponse({
     tv: {
-      versionCode: 504,
-      versionName: "5.0.4-TV",
+      versionCode: 505,
+      versionName: "5.0.5-TV",
       apkUrl: `${origin}/FloLite-TV-v5.0.apk`,
-      changelog: "Conturi unificate & Cloud Sync, cod TV 6 caractere, trial 48h la prima redare, raportare canal din OSD, actualizare automată.",
+      changelog: "Eliminare surse tvron nefuncționale, sortare stream-uri după calitate, surse noi verificate.",
     },
     mobile: {
-      versionCode: 502,
-      versionName: "5.0.2-Mobile",
+      versionCode: 503,
+      versionName: "5.0.3-Mobile",
       apkUrl: `${origin}/FloLite-Mobile-v5.0.apk`,
-      changelog: "Conturi unificate & Cloud Sync (Favorite + Continuă vizionarea VOD), trial 48h la primul Play, raportare canal, actualizare automată.",
+      changelog: "Eliminare surse tvron nefuncționale, sortare stream-uri după calitate, surse noi verificate.",
     },
     web: {
-      versionName: "5.0.3-Web",
+      versionName: "5.0.4-Web",
     },
-    updated_at: "2026-11-29",
+    updated_at: "2026-12-04",
   });
 }
