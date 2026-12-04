@@ -49,8 +49,8 @@ export async function onRequestGet(context) {
     const epPath = isSeries ? `tv/${idEnc}/${season}/${episode}` : `movie/${idEnc}`;
 
     const embedDefs = [
-      { id: "embed-cinelite", name: "Server 1 • CineLite Cinema", provider: "embed.cinelite.xyz", quality: "Auto / 4K • Sub RO", path: epPath, base: "https://embed.cinelite.xyz/" },
-      { id: "embed-vixsrc", name: "Server 2 • VixSrc Cloud", provider: "vixsrc.to", quality: "Auto / 1080p", path: epPath, base: "https://vixsrc.to/" },
+      { id: "embed-vixsrc", name: "Server 1 • VixSrc HD", provider: "vixsrc.to", quality: "Auto / 1080p", path: `${epPath}?primaryColor=00e5ff`, base: "https://vixsrc.to/" },
+      { id: "embed-cinelite", name: "Server 2 • CineLite Cinema", provider: "embed.cinelite.xyz", quality: "Auto / 4K • Sub RO", path: epPath, base: "https://embed.cinelite.xyz/" },
       { id: "embed-vidlink", name: "Server 3 • VidLink Mirror", provider: "vidlink.pro", quality: "Auto / HD", path: `${epPath}?primaryColor=00e5ff&autoplay=true`, base: "https://vidlink.pro/" },
     ];
     const embedSources = embedDefs.map((e) => ({

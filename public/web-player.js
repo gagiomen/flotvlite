@@ -3623,10 +3623,12 @@ function encodeUriPath(path) {
 
 // VOD Library: Cartoonix, Cinepub & Cinemaraton Play
 async function ensureVodCatalogLoaded() {
-  if (state.vodLoaded || !currentBootSessionToken) return;
+  if (state.vodLoaded) return;
   try {
     const [res, cmRes] = await Promise.all([
-      fetch(`/api/vod/catalog?st=${encodeURIComponent(currentBootSessionToken)}`),
+      currentBootSessionToken
+        ? fetch(`/api/vod/catalog?st=${encodeURIComponent(currentBootSessionToken)}`).catch(() => null)
+        : Promise.resolve(null),
       fetch('/cinemaraton_catalog.json').catch(() => null),
     ]);
     if (res && res.ok) {
@@ -4789,7 +4791,13 @@ function collectAllMovieSources(resolvedData) {
 }
 
 function getMoviesWatchlist() {
-  try { return JSON.parse(localStorage.getItem('flolite_movies_watchlist') || '[]') || []; } catch { return []; }
+  try {
+    const raw = JSON.parse(localStorage.getItem('flolite_movies_watchlist') || '[]');
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(x => x && typeof x === 'object' && x.id && x.title);
+  } catch {
+    return [];
+  }
 }
 
 function isInMoviesWatchlist(mediaId) {
@@ -4841,62 +4849,66 @@ function getMovieProgressEntry(mediaId, season = null, episode = null) {
 }
 
 function getContinueWatchingMovies() {
-  const list = getVodProgressList().filter(x => String(x.catalog || '').toUpperCase() === 'MOVIES');
-  const latestByMedia = new Map();
-  for (const x of list) {
-    const id = x.mediaId || x.id;
-    if (!id) continue;
-    const prev = latestByMedia.get(id);
-    if (!prev || (x.updatedAt || x.timestamp || 0) > (prev.updatedAt || prev.timestamp || 0)) {
-      latestByMedia.set(id, x);
+  try {
+    const list = getVodProgressList().filter(x => x && typeof x === 'object' && String(x.catalog || '').toUpperCase() === 'MOVIES');
+    const latestByMedia = new Map();
+    for (const x of list) {
+      const id = x.mediaId || x.id;
+      if (!id) continue;
+      const prev = latestByMedia.get(id);
+      if (!prev || (x.updatedAt || x.timestamp || 0) > (prev.updatedAt || prev.timestamp || 0)) {
+        latestByMedia.set(id, x);
+      }
     }
-  }
-  const out = [];
-  for (const x of latestByMedia.values()) {
-    const pos = Number(x.positionSeconds != null ? x.positionSeconds : Math.floor((x.positionMs || 0) / 1000));
-    const dur = Number(x.durationSeconds != null ? x.durationSeconds : Math.floor((x.durationMs || 0) / 1000));
-    const pct = dur > 0 ? Math.floor((pos * 100) / dur) : 0;
-    if (x.completed || pct >= 92) {
-      if (x.type === 'series' && Number(x.episode || 1) > 0) {
+    const out = [];
+    for (const x of latestByMedia.values()) {
+      const pos = Number(x.positionSeconds != null ? x.positionSeconds : Math.floor((x.positionMs || 0) / 1000));
+      const dur = Number(x.durationSeconds != null ? x.durationSeconds : Math.floor((x.durationMs || 0) / 1000));
+      const pct = dur > 0 ? Math.floor((pos * 100) / dur) : 0;
+      if (x.completed || pct >= 92) {
+        if (x.type === 'series' && Number(x.episode || 1) > 0) {
+          out.push({
+            id,
+            tmdbId: String(id).replace(/^(movie:|series:)/, ''),
+            type: 'series',
+            title: x.title || 'Serial',
+            poster: x.posterUrl || '',
+            backdrop: x.backdropUrl || x.posterUrl || '',
+            genreText: x.channel || 'Serial',
+            rating: 'HD',
+            year: '',
+            season: Number(x.season || 1),
+            episode: Number(x.episode || 1) + 1,
+            progressPct: 5,
+            resumeSeconds: 0,
+            subtitleLabel: `Urmează S${Number(x.season || 1)} E${Number(x.episode || 1) + 1}`,
+          });
+        }
+        continue;
+      }
+      if (pos >= 10 || pct >= 1) {
         out.push({
           id,
           tmdbId: String(id).replace(/^(movie:|series:)/, ''),
-          type: 'series',
-          title: x.title,
+          type: x.type === 'series' ? 'series' : 'movie',
+          title: x.title || 'Film',
           poster: x.posterUrl || '',
           backdrop: x.backdropUrl || x.posterUrl || '',
-          genreText: x.channel || 'Serial',
+          genreText: x.channel || (x.type === 'series' ? 'Serial' : 'Film'),
           rating: 'HD',
           year: '',
           season: Number(x.season || 1),
-          episode: Number(x.episode || 1) + 1,
-          progressPct: 5,
-          resumeSeconds: 0,
-          subtitleLabel: `Urmează S${Number(x.season || 1)} E${Number(x.episode || 1) + 1}`,
+          episode: Number(x.episode || x.episodeNumber || 1),
+          progressPct: Math.max(2, Math.min(91, Math.round(pct))),
+          resumeSeconds: pos,
+          subtitleLabel: x.subtitle || (x.type === 'series' ? `S${x.season || 1} E${x.episode || 1} • ${formatTimeMmSs(pos)}` : `Continuă ${formatTimeMmSs(pos)}`),
         });
       }
-      continue;
     }
-    if (pos >= 10 || pct >= 1) {
-      out.push({
-        id,
-        tmdbId: String(id).replace(/^(movie:|series:)/, ''),
-        type: x.type === 'series' ? 'series' : 'movie',
-        title: x.title,
-        poster: x.posterUrl || '',
-        backdrop: x.backdropUrl || x.posterUrl || '',
-        genreText: x.channel || (x.type === 'series' ? 'Serial' : 'Film'),
-        rating: 'HD',
-        year: '',
-        season: Number(x.season || 1),
-        episode: Number(x.episode || x.episodeNumber || 1),
-        progressPct: Math.max(2, Math.min(91, Math.round(pct))),
-        resumeSeconds: pos,
-        subtitleLabel: x.subtitle || (x.type === 'series' ? `S${x.season || 1} E${x.episode || 1} • ${formatTimeMmSs(pos)}` : `Continuă ${formatTimeMmSs(pos)}`),
-      });
-    }
+    return out;
+  } catch {
+    return [];
   }
-  return out;
 }
 
 function formatTimeMmSs(sec) {
@@ -5132,17 +5144,24 @@ async function renderMoviesShowcase() {
   if (!moviesState.catalog) {
     swimEl.innerHTML = '<div style="color:#94a3b8;font-size:14px;padding:12px 0;">Se încarcă catalogul Filme & Seriale...</div>';
     try {
-      await syncMoviesCloudDown();
       const incAdult = getParentalPrefs().adult_unlocked ? '&include_adult=1' : '';
-      const res = await fetch(`/api/movies/catalog?genre=${encodeURIComponent(moviesState.genre)}&type=${encodeURIComponent(moviesState.filterType || 'all')}${incAdult}`);
-      const data = await res.json();
+      const [, data] = await Promise.all([
+        syncMoviesCloudDown().catch(() => null),
+        fetch(`/api/movies/catalog?genre=${encodeURIComponent(moviesState.genre)}&type=${encodeURIComponent(moviesState.filterType || 'all')}${incAdult}`)
+          .then(r => (r.ok ? r.json() : null))
+          .catch(() => null),
+      ]);
       if (data && data.ok) moviesState.catalog = data;
     } catch {}
   }
 
   const cat = moviesState.catalog;
   if (!cat) {
-    swimEl.innerHTML = '<div style="color:#fca5a5;font-size:14px;">Nu s-a putut încărca catalogul. Verifică conexiunea.</div>';
+    swimEl.innerHTML = '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:#fca5a5;font-size:14px;padding:12px 0;"><span>Nu s-a putut încărca catalogul. Verifică conexiunea.</span><button id="btn-retry-movies-cat" type="button" class="glass-btn-secondary" style="padding:7px 14px;font-size:12px;">🔄 Reîncearcă</button></div>';
+    document.getElementById('btn-retry-movies-cat')?.addEventListener('click', () => {
+      moviesState.catalog = null;
+      renderMoviesShowcase();
+    });
     return;
   }
 
@@ -5197,7 +5216,11 @@ async function renderMoviesShowcase() {
 
     const row = document.createElement('div');
     row.className = 'movie-lane-row';
-    lane.items.forEach(item => row.appendChild(buildMoviePosterCard(item)));
+    lane.items.forEach(item => {
+      try {
+        if (item && item.title) row.appendChild(buildMoviePosterCard(item));
+      } catch {}
+    });
     sec.appendChild(row);
     swimEl.appendChild(sec);
   });
