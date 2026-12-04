@@ -1,5 +1,5 @@
 import { extractBearerOrParamToken, handleOptions, jsonResponse, verifyActiveSessionWithDb } from "../_shared.js";
-import { fetchOpenSubtitles, resolveVixSrcSources, tmdbGet } from "./_provider.js";
+import { fetchOpenSubtitles, resolveVidSrcBuzzSources, resolveVixSrcSources, tmdbGet } from "./_provider.js";
 
 export async function onRequestOptions() {
   return handleOptions();
@@ -31,14 +31,20 @@ export async function onRequestGet(context) {
       if (ext && ext.imdb_id) imdbId = ext.imdb_id;
     }
 
-    const [sources, subtitles] = await Promise.all([
+    const [vixRes, buzzRes, subsRes] = await Promise.allSettled([
       resolveVixSrcSources({ type, tmdbId, origin, sessionToken: st, season, episode }),
+      resolveVidSrcBuzzSources({ type, tmdbId, origin, sessionToken: st, season, episode }),
       fetchOpenSubtitles({ imdbId, type, season, episode, origin, sessionToken: st }),
     ]);
 
+    const vixSources = vixRes.status === "fulfilled" ? vixRes.value : [];
+    const buzzSources = buzzRes.status === "fulfilled" ? buzzRes.value : [];
+    const sources = [...vixSources, ...buzzSources];
+    const subtitles = subsRes.status === "fulfilled" ? subsRes.value : [];
+
     const embedFallbackUrl = type === "series"
-      ? `https://www.2embed.cc/embedtv/${encodeURIComponent(tmdbId)}&s=${season}&e=${episode}`
-      : `https://www.2embed.cc/embed/${encodeURIComponent(tmdbId)}`;
+      ? `https://vixsrc.to/tv/${encodeURIComponent(tmdbId)}/${season}/${episode}`
+      : `https://vixsrc.to/movie/${encodeURIComponent(tmdbId)}`;
 
     return jsonResponse({
       ok: true,

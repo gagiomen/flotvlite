@@ -12,7 +12,7 @@ export async function onRequestGet(context) {
   const page = Math.max(1, Math.min(5, Number(url.searchParams.get("page") || 1)));
 
   try {
-    const cacheKey = `movies_catalog_v1_${genre}_${page}`;
+    const cacheKey = `movies_catalog_v2_${genre}_${page}`;
     const payload = await cachedCompute(cacheKey, 2700, async () => {
       const gDef = GENRE_DEFS.find((g) => g.key === genre) || GENRE_DEFS[0];
 
@@ -57,23 +57,31 @@ export async function onRequestGet(context) {
         tmdbGet("/tv/on_the_air", env, { page: "1" }),
       ]);
 
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const isReleased = (raw) => {
+        if (!raw) return false;
+        const d = raw.release_date || raw.first_air_date || "";
+        if (d && d > todayIso) return false;
+        return Number(raw.vote_count || 0) >= 5;
+      };
+
       const trendingItems = (trendAll.results || [])
-        .filter((x) => x.media_type === "movie" || x.media_type === "tv")
+        .filter((x) => (x.media_type === "movie" || x.media_type === "tv") && isReleased(x))
         .map((x) => normalizeTmdbItem(x))
         .filter(Boolean);
 
-      const popularMovies = (popMovies.results || []).map((x) => normalizeTmdbItem(x, "movie")).filter(Boolean);
-      const trendingSeries = (trendTv.results || []).map((x) => normalizeTmdbItem(x, "series")).filter(Boolean);
+      const popularMovies = (popMovies.results || []).filter(isReleased).map((x) => normalizeTmdbItem(x, "movie")).filter(Boolean);
+      const trendingSeries = (trendTv.results || []).filter(isReleased).map((x) => normalizeTmdbItem(x, "series")).filter(Boolean);
 
-      const recentMovies = (nowPlaying.results || []).map((x) => normalizeTmdbItem(x, "movie")).filter(Boolean);
-      const recentSeries = (onTheAir.results || []).map((x) => normalizeTmdbItem(x, "series")).filter(Boolean);
+      const recentMovies = (nowPlaying.results || []).filter(isReleased).map((x) => normalizeTmdbItem(x, "movie")).filter(Boolean);
+      const recentSeries = (onTheAir.results || []).filter(isReleased).map((x) => normalizeTmdbItem(x, "series")).filter(Boolean);
       const recent = [];
       for (let i = 0; i < 10; i++) {
         if (recentMovies[i]) recent.push(recentMovies[i]);
         if (recentSeries[i]) recent.push(recentSeries[i]);
       }
 
-      const hero = trendingItems.find((x) => x.backdrop && x.overview) || trendingItems[0] || popularMovies[0] || null;
+      const hero = trendingItems.find((x) => x.backdrop && x.overview) || popularMovies[0] || trendingItems[0] || null;
 
       return {
         ok: true,

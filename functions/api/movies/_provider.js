@@ -195,6 +195,98 @@ export async function resolveVixSrcSources({ type, tmdbId, origin, sessionToken,
   }
 }
 
+function extractBalancedJson(str, startIdx) {
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  for (let i = startIdx; i < str.length; i++) {
+    const ch = str[i];
+    if (inStr) {
+      if (esc) { esc = false; continue; }
+      if (ch === "\\") { esc = true; continue; }
+      if (ch === "\"") inStr = false;
+      continue;
+    }
+    if (ch === "\"") { inStr = true; continue; }
+    if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) return str.slice(startIdx, i + 1);
+    }
+  }
+  return null;
+}
+
+export async function resolveVidSrcBuzzSources({ type, tmdbId, origin, sessionToken, season = 1, episode = 1 }) {
+  const embUrl = type === "series"
+    ? `https://vidsrc.buzz/embed/tv/${encodeURIComponent(tmdbId)}/${Number(season) || 1}/${Number(episode) || 1}`
+    : `https://vidsrc.buzz/embed/movie/${encodeURIComponent(tmdbId)}`;
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 5500);
+  try {
+    const embRes = await fetch(embUrl, {
+      headers: { "User-Agent": UA, Referer: "https://www.2embed.cc/" },
+      signal: ctrl.signal,
+    });
+    if (!embRes.ok) return [];
+    const html = await embRes.text();
+    const m = html.match(/var\s+Q\s*=\s*/);
+    if (!m) return [];
+    const jsonRaw = extractBalancedJson(html, m.index + m[0].length);
+    if (!jsonRaw) return [];
+    const qObj = JSON.parse(jsonRaw);
+    const rawServers = (qObj && qObj.ssr && Array.isArray(qObj.ssr.servers)) ? qObj.ssr.servers : [];
+    if (!rawServers.length) return [];
+
+    // Prioritize English / Original servers over regional dubs
+    const preferred = rawServers.filter((s) => {
+      const n = String((s && s.name) || "").toLowerCase();
+      return !n.includes("tamil") && !n.includes("hindi") && !n.includes("telugu") && !n.includes("malayalam");
+    });
+    const candidates = (preferred.length ? preferred : rawServers).slice(0, 4);
+    const stEnc = encodeURIComponent(sessionToken || "");
+
+    const resolvedList = await Promise.all(candidates.map(async (srv, idx) => {
+      if (!srv || !srv.ref) return null;
+      const c2 = new AbortController();
+      const t2 = setTimeout(() => c2.abort(), 4500);
+      try {
+        const playRes = await fetch(`https://vidsrc.buzz/pl/api.php?a=play&ref=${encodeURIComponent(srv.ref)}`, {
+          headers: { "User-Agent": UA, Referer: embUrl },
+          signal: c2.signal,
+        });
+        if (!playRes.ok) return null;
+        const pj = await playRes.json().catch(() => null);
+        if (!pj || !pj.url) return null;
+        let mediaUrl = String(pj.url);
+        if (mediaUrl.startsWith("/")) mediaUrl = `https://vidsrc.buzz${mediaUrl}`;
+        return {
+          id: `buzz-${idx + 1}`,
+          name: `${srv.name || `Server Buzz ${idx + 1}`}`,
+          provider: "cinejoy.pk",
+          quality: "Auto / HD",
+          type: pj.type === "mp4" ? "mp4" : "hls",
+          directUrl: mediaUrl,
+          proxyUrl: `${origin}/api/stream-proxy?st=${stEnc}&vod=1&url=${encodeURIComponent(mediaUrl)}&ref=${encodeURIComponent("https://vidsrc.buzz/")}`,
+          referer: "https://vidsrc.buzz/",
+          userAgent: UA,
+        };
+      } catch {
+        return null;
+      } finally {
+        clearTimeout(t2);
+      }
+    }));
+
+    return resolvedList.filter(Boolean);
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function fetchOpenSubtitles({ imdbId, type, season = 1, episode = 1, origin, sessionToken }) {
   if (!imdbId || !imdbId.startsWith("tt")) return [];
   const subEndpoint = type === "series"
