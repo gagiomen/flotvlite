@@ -8,19 +8,19 @@ export async function onRequestGet(context) {
   const origin = new URL(context.request.url).origin;
   return jsonResponse({
     tv: {
-      versionCode: 507,
-      versionName: "5.0.7-TV",
+      versionCode: 508,
+      versionName: "5.0.8-TV",
       apkUrl: `${origin}/FloLite-TV-v5.0.apk`,
-      changelog: "Categorie nouă Religioase, zeci de canale upgradate la 1080p FHD, curățare catalog.",
+      changelog: "Versiune dinamică lângă siglă, iconiță distinctă Generaliste, logouri complete/unice, streamuri anonimizate și ordonate după calitate.",
     },
     mobile: {
-      versionCode: 504,
-      versionName: "5.0.4-Mobile",
+      versionCode: 505,
+      versionName: "5.0.5-Mobile",
       apkUrl: `${origin}/FloLite-Mobile-v5.0.apk`,
-      changelog: "Categorie nouă Religioase, zeci de canale upgradate la 1080p FHD, curățare catalog.",
+      changelog: "Versiune dinamică lângă siglă, logouri complete/unice, streamuri anonimizate și ordonate după calitate.",
     },
     web: {
-      versionName: "5.0.5-Web",
+      versionName: "5.0.6-Web",
     },
     updated_at: "2026-12-04",
   });

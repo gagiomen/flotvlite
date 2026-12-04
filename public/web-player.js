@@ -898,6 +898,7 @@ function getCategoryIcon(cat, mode) {
   if (norm.includes('film') || norm.includes('cinema') || norm.includes('hbo')) return '🎬';
   if (norm.includes('doc')) return '🦁';
   if (norm.includes('folclor')) return '🎻';
+  if (norm.includes('relig')) return '✝️';
   if (norm.includes('muzic') || norm.includes('music')) return '🎵';
   if (norm.includes('cartoonix')) return '👶';
   if (norm.includes('desene') || norm.includes('copii') || norm.includes('kids') || norm.includes('animat')) return '🧸';
@@ -920,6 +921,16 @@ function getCategoryIcon(cat, mode) {
 }
 
 // Build Categories Chips
+(function syncBrandVersion() {
+  fetch('/api/version.json', { cache: 'no-store' })
+    .then(r => r.ok ? r.json() : null)
+    .then(d => {
+      const el = document.getElementById('web-brand-version');
+      if (el && d && d.web && d.web.versionName) el.textContent = 'v' + d.web.versionName;
+    })
+    .catch(() => {});
+})();
+
 function buildCategories() {
   let categories = [];
   if (state.currentMode === 'tv') {
