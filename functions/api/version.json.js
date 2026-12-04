@@ -8,8 +8,8 @@ export async function onRequestGet(context) {
   const origin = new URL(context.request.url).origin;
   return jsonResponse({
     tv: {
-      versionCode: 505,
-      versionName: "5.0.5-TV",
+      versionCode: 506,
+      versionName: "5.0.6-TV",
       apkUrl: `${origin}/FloLite-TV-v5.0.apk`,
       changelog: "Eliminare surse tvron nefuncționale, sortare stream-uri după calitate, surse noi verificate.",
     },
