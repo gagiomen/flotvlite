@@ -14,10 +14,10 @@ export async function onRequestGet(context) {
       changelog: "Catalog A2+B2 (Hero rotativ, Top IMDb, Colecții, Titluri Similare, Skip Intro TheIntroDB), D-Pad Stânga curat TV Live & D-Pad Dreapta Hub Central cu Dispozitive (max 5), Dublu BACK din Filme, PIN Parental 18+ sincronizat Cloud (0000), Audio EN / Sub RO->EN și Auto-Next cu verificare prezență.",
     },
     mobile: {
-      versionCode: 540,
-      versionName: "5.4.0-Mobile",
+      versionCode: 541,
+      versionName: "5.4.1-Mobile",
       apkUrl: `${origin}/FloLite-Mobile-v5.0.apk`,
-      changelog: "Catalog A2+B2, Skip Intro TheIntroDB, PIN Parental 18+ Cloud (0000), Audio EN / Sub RO->EN și Auto-Next VOD/Seriale cu verificare prezență.",
+      changelog: "Player Filme & Seriale: buton Fullscreen (auto orizontal 16:9), buton Back (← Înapoi) în bara de sus, plus catalog A2+B2 & Auto-Next.",
     },
     web: {
       versionName: "5.4.0-Web",
