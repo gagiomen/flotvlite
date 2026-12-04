@@ -2,6 +2,7 @@ import {
   extractBearerOrParamToken,
   handleOptions,
   jsonResponse,
+  resolveEffectiveMaxDevices,
   verifySessionToken,
 } from "../_shared.js";
 
@@ -31,7 +32,7 @@ export async function onRequestGet(context) {
   return jsonResponse({
     account_code: acc.account_code,
     plan: acc.plan,
-    max_devices: Number(acc.max_devices || 1),
+    max_devices: resolveEffectiveMaxDevices(acc),
     devices: (rows.results || []).map((d) => ({
       device_id: d.device_id,
       device_label: d.device_label,

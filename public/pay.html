@@ -79,8 +79,31 @@
       letter-spacing: 0.4px;
     }
     .plan-title { font-size: 15px; font-weight: 800; color: #fff; }
-    .plan-price { font-size: 20px; font-weight: 800; color: var(--cyan); margin-top: 4px; }
+    .plan-price { font-size: 21px; font-weight: 800; color: var(--cyan); margin-top: 4px; }
     .plan-sub { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+    .durations-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .dur-btn {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 10px;
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .dur-btn.selected {
+      border-color: var(--cyan);
+      background: rgba(0, 229, 255, 0.12);
+    }
+    .dur-top { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; }
+    .dur-price { color: var(--cyan); font-weight: 800; }
+    .dur-note { font-size: 11px; color: #86efac; margin-top: 3px; min-height: 14px; }
     .promo-banner {
       background: rgba(34, 197, 94, 0.12);
       border: 1px solid rgba(34, 197, 94, 0.45);
@@ -197,27 +220,30 @@
 
     <!-- Plan selector & checkout -->
     <div id="payment-card" class="card hidden">
-      <h3 class="section-title">1. Alege pachetul lunar</h3>
+      <h3 class="section-title">1. Alege pachetul</h3>
       <div class="plans-grid">
         <div id="plan-solo" class="plan-card" data-plan="solo">
           <div class="plan-title">Solo</div>
-          <div class="plan-price">1,99 € <span style="font-size:12px;color:var(--muted);font-weight:500;">/ lună</span></div>
-          <div class="plan-sub">10 RON / lună<br>1 dispozitiv activ</div>
+          <div class="plan-price">19 lei <span style="font-size:12px;color:var(--muted);font-weight:500;">/ lună</span></div>
+          <div class="plan-sub">1 dispozitiv activ<br>3 luni: 49 lei • 12 luni: 169 lei</div>
         </div>
         <div id="plan-family" class="plan-card selected" data-plan="family">
           <span class="popular-badge">Cel mai popular</span>
           <div class="plan-title">Family</div>
-          <div class="plan-price">3,99 € <span style="font-size:12px;color:var(--muted);font-weight:500;">/ lună</span></div>
-          <div class="plan-sub">20 RON / lună<br>3 dispozitive + Cloud Sync</div>
+          <div class="plan-price">29 lei <span style="font-size:12px;color:var(--muted);font-weight:500;">/ lună</span></div>
+          <div class="plan-sub">5 dispozitive + Cloud Sync<br>De la ~21 lei/lună la 12 luni</div>
         </div>
       </div>
 
+      <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px;text-transform:uppercase;">Durată abonament</div>
+      <div id="durations-grid" class="durations-grid"></div>
+
       <div id="founding-active-banner" class="promo-banner hidden">
-        🌟 <b>Founding Member activ (FONDATOR):</b> tarif redus la <b>2,49 € / lună</b> (12 RON) pentru <b>3 dispozitive + Cloud Sync</b>!
+        🌟 <b>Cod FONDATOR activ:</b> tarif promoțional blocat la <b>19 lei / lună</b> pentru <b>Family (5 dispozitive + Cloud Sync)</b>!
       </div>
 
       <div class="input-row" style="margin-bottom:14px;">
-        <input id="promo-input" class="upper" type="text" placeholder="Cod Promo / Founding Member (ex: FONDATOR)" maxlength="24">
+        <input id="promo-input" class="upper" type="text" placeholder="Cod Promo (ex: FONDATOR — 19 lei/lună)" maxlength="24">
         <button id="btn-apply-promo" class="btn btn-secondary" style="width:auto;padding:0 16px;">Aplică</button>
       </div>
 
@@ -232,12 +258,12 @@
         💡 Adaugă acest ID la mesajul plății pe Revolut sau PayPal pentru activare rapidă.
       </div>
 
-      <h3 class="section-title">2. Achită (<span id="selected-total-label">3,99 € / 20 RON</span>)</h3>
+      <h3 class="section-title">2. Achită (<span id="selected-total-label">29 lei • Family 1 Lună</span>)</h3>
 
       <!-- Revolut official web link + QR -->
       <div id="revolut-section">
         <a id="btn-revolut-link" class="btn btn-revolut" href="https://revolut.me/floringagiu" target="_blank" rel="noopener noreferrer">
-          <span>💳 Plătește cu Revolut (<span id="rev-amount-lbl">3,99 € / 20 RON</span>)</span>
+          <span>💳 Plătește cu Revolut (<span id="rev-amount-lbl">29 lei</span>)</span>
         </a>
         <div class="qr-box">
           <canvas id="revolut-qr-canvas" width="120" height="120"></canvas>
@@ -251,10 +277,10 @@
       <!-- PayPal official web link (or Business API button) -->
       <div style="margin-top:10px;">
         <button id="btn-paypal" class="btn btn-paypal hidden">
-          <span>Plătește Automat cu PayPal API</span>
+          <span id="paypal-api-label">Plătește Automat cu PayPal (29 lei)</span>
         </button>
         <a id="btn-paypal-me-link" class="btn btn-paypal" href="#" target="_blank" rel="noopener noreferrer">
-          <span id="paypal-me-label">💙 Plătește 3.99 EUR prin PayPal.me</span>
+          <span id="paypal-me-label">💙 Plătește 29 lei (~5.80 EUR) prin PayPal.me</span>
         </a>
       </div>
 

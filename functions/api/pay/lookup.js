@@ -5,6 +5,7 @@ import {
   findAccountByAnyCode,
   handleOptions,
   jsonResponse,
+  resolveEffectiveMaxDevices,
   resolvePlanPricing,
 } from "../_shared.js";
 
@@ -32,7 +33,8 @@ export async function onRequestGet(context) {
   const st = computeAccountStatus(acc, now);
   const plan = url.searchParams.get("plan") || "family";
   const promo = url.searchParams.get("promo") || "";
-  const selectedPricing = resolvePlanPricing(plan, promo);
+  const duration = url.searchParams.get("duration") || "1m";
+  const selectedPricing = resolvePlanPricing(plan, promo, duration);
 
   const pendingRow = await env.DB
     .prepare("SELECT id, plan, amount_charged, created_at FROM payments WHERE account_id = ? AND pending_verification = 1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1")
@@ -48,7 +50,7 @@ export async function onRequestGet(context) {
     licensed: st.playable,
     status: st.effectiveStatus,
     plan: acc.plan || "trial",
-    max_devices: Number(acc.max_devices || 3),
+    max_devices: resolveEffectiveMaxDevices(acc),
     trial_started: st.trialStarted,
     expires_at: acc.expires_at ? Number(acc.expires_at) : null,
     ms_left: st.msLeft,

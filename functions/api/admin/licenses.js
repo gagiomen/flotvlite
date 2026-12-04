@@ -8,6 +8,7 @@ import {
   handleOptions,
   isAdminAuthorized,
   jsonResponse,
+  resolveEffectiveMaxDevices,
   resolvePlanPricing,
 } from "../_shared.js";
 
@@ -35,6 +36,7 @@ export async function onRequestGet(context) {
     const st = computeAccountStatus(a, now);
     return {
       ...a,
+      max_devices: resolveEffectiveMaxDevices(a),
       effective_status: st.effectiveStatus,
       playable: st.playable,
       hours_left: st.hoursLeft,
@@ -92,7 +94,7 @@ export async function onRequestPost(context) {
         externalTxId: `ADM:${accountId}:${now}`,
         planKey: pricing.key,
         amountRon: pricing.priceRon,
-        currency: "EUR",
+        currency: "RON",
         amountCharged: `${pricing.name} +${days}z (Admin)`,
         days,
         note: String(body.note || `Activare manuală ${pricing.name} +${days} zile`),
@@ -122,7 +124,9 @@ export async function onRequestPost(context) {
       }
       const targetAccId = pay.account_id || pay.license_id;
       const planKey = String(body.plan || pay.plan || "family");
-      const days = Number(body.days || PLAN_DAYS);
+      const noteDaysMatch = String(pay.note || "").match(/(\d+)\s+zile/i);
+      const inferredDays = noteDaysMatch ? Number(noteDaysMatch[1]) : PLAN_DAYS;
+      const days = Number(body.days || inferredDays || PLAN_DAYS);
       await env.DB
         .prepare("UPDATE payments SET status = 'completed', pending_verification = 0, plan = ? WHERE id = ? AND status = 'pending'")
         .bind(planKey, payId)

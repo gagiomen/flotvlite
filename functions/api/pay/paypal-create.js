@@ -21,18 +21,19 @@ export async function onRequestPost(context) {
     const rawCode = String(body.account_code || body.pairing_code || "").trim();
     const planKey = String(body.plan || "family").trim();
     const promoCode = String(body.promo_code || "").trim();
+    const durationKey = String(body.duration || "1m").trim();
     if (!rawCode) return jsonResponse({ error: "account_code lipsă" }, 400);
 
     const acc = await findAccountByAnyCode(env.DB, rawCode);
     if (!acc) return jsonResponse({ error: "Cont negăsit" }, 404);
 
-    const pricing = resolvePlanPricing(planKey, promoCode);
+    const pricing = resolvePlanPricing(planKey, promoCode, durationKey);
     const token = await getPayPalAccessToken(env);
     const base = getPayPalBaseUrl(env);
     const currency = env.PAYPAL_CURRENCY || "EUR";
     const origin = new URL(request.url).origin;
 
-    const customPayload = `${acc.id}|${pricing.key}|${pricing.promoCode || ""}`;
+    const customPayload = `${acc.id}|${pricing.key}|${pricing.promoCode || ""}|${pricing.durationKey || "1m"}`;
     const orderRes = await fetch(`${base}/v2/checkout/orders`, {
       method: "POST",
       headers: {
@@ -45,10 +46,10 @@ export async function onRequestPost(context) {
           {
             reference_id: acc.account_code,
             custom_id: customPayload,
-            description: `Flo Lite TV 5.0 - ${pricing.name} ${PLAN_DAYS} zile (#${acc.account_code})`,
+            description: `Flo Lite TV 5.0 - ${pricing.name} ${pricing.durationLabel} (${pricing.days} zile, ${pricing.priceRon} lei) (#${acc.account_code})`,
             amount: {
               currency_code: currency,
-              value: String(pricing.priceEur),
+              value: currency === "RON" ? String(pricing.priceRon) : String(pricing.priceEur),
             },
           },
         ],

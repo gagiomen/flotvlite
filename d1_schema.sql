@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   identifier TEXT UNIQUE,
   pin_hash TEXT,
   plan TEXT NOT NULL DEFAULT 'trial',
-  max_devices INTEGER NOT NULL DEFAULT 3,
+  max_devices INTEGER NOT NULL DEFAULT 5,
   status TEXT NOT NULL DEFAULT 'trial_pending',
   trial_started_at INTEGER,
   expires_at INTEGER,

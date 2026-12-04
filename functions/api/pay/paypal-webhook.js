@@ -52,12 +52,12 @@ export async function onRequestPost(context) {
     }
   }
 
-  const [accountId, planKey = "family", promoCode = ""] = String(customRaw).split("|");
+  const [accountId, planKey = "family", promoCode = "", durationKey = "1m"] = String(customRaw).split("|");
   if (!accountId) {
     return jsonResponse({ error: "Missing custom_id in webhook" }, 400);
   }
 
-  const pricing = resolvePlanPricing(planKey, promoCode);
+  const pricing = resolvePlanPricing(planKey, promoCode, durationKey);
   const res = await creditAccountFromPayment(env.DB, {
     accountId,
     provider: "paypal",
@@ -66,9 +66,9 @@ export async function onRequestPost(context) {
     promoCode: pricing.promoCode,
     amountRon: pricing.priceRon,
     currency: cur,
-    amountCharged: amt || `${pricing.priceEur} EUR`,
-    days: PLAN_DAYS,
-    note: `Webhook ${eventType} (${txId})`,
+    amountCharged: amt || `${pricing.priceRon} RON`,
+    days: Number(pricing.days || PLAN_DAYS),
+    note: `Webhook ${eventType} (${txId} • ${pricing.durationLabel})`,
   });
 
   return jsonResponse({

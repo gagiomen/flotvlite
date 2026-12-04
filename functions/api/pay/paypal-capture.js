@@ -43,14 +43,14 @@ export async function onRequestPost(context) {
     const unit = (capData.purchase_units && capData.purchase_units[0]) || {};
     const capture = unit.payments && unit.payments.captures && unit.payments.captures[0];
     const customRaw = unit.custom_id || (capture && capture.custom_id) || "";
-    const [accountId, planKey = "family", promoCode = ""] = customRaw.split("|");
+    const [accountId, planKey = "family", promoCode = "", durationKey = "1m"] = customRaw.split("|");
     if (!accountId) {
       return jsonResponse({ error: "custom_id missing in PayPal response" }, 400);
     }
 
-    const pricing = resolvePlanPricing(planKey, promoCode);
+    const pricing = resolvePlanPricing(planKey, promoCode, durationKey);
     const txId = (capture && capture.id) || capData.id;
-    const amt = capture && capture.amount ? `${capture.amount.value} ${capture.amount.currency_code}` : `${pricing.priceEur} EUR`;
+    const amt = capture && capture.amount ? `${capture.amount.value} ${capture.amount.currency_code}` : `${pricing.priceRon} RON`;
     const cur = (capture && capture.amount && capture.amount.currency_code) || "EUR";
 
     const res = await creditAccountFromPayment(env.DB, {
@@ -62,8 +62,8 @@ export async function onRequestPost(context) {
       amountRon: pricing.priceRon,
       currency: cur,
       amountCharged: amt,
-      days: PLAN_DAYS,
-      note: `PayPal Capture ${txId} (${pricing.name})`,
+      days: Number(pricing.days || PLAN_DAYS),
+      note: `PayPal Capture ${txId} (${pricing.name} • ${pricing.durationLabel})`,
     });
 
     const now = Date.now();

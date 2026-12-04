@@ -13,6 +13,7 @@ import {
   nextAccountCode,
   normalizeIdentifier,
   randomId,
+  resolveEffectiveMaxDevices,
   signAccountSessionToken,
   upsertHardwareLock,
 } from "../_shared.js";
@@ -30,7 +31,7 @@ export function buildPublicAccountObj(acc, origin, now = Date.now()) {
     identifier: acc.identifier || "",
     needs_credentials: !acc.identifier,
     plan: acc.plan || "trial",
-    max_devices: Number(acc.max_devices || 3),
+    max_devices: resolveEffectiveMaxDevices(acc),
     status: st.effectiveStatus,
     licensed: st.playable,
     locked: !st.playable,
@@ -140,7 +141,7 @@ export async function onRequestPost(context) {
 
     await env.DB
       .prepare(
-        "INSERT INTO accounts (id, account_code, identifier, pin_hash, plan, max_devices, status, trial_started_at, expires_at, last_seen_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'trial', 3, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO accounts (id, account_code, identifier, pin_hash, plan, max_devices, status, trial_started_at, expires_at, last_seen_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'trial', 5, ?, ?, ?, ?, ?, ?)"
       )
       .bind(accId, accCode, identifier, pinHash, initStatus, initTrialStarted, initExpires, now, now, now)
       .run();

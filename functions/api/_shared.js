@@ -10,25 +10,42 @@ export const PLANS = {
     key: "solo",
     name: "Solo",
     maxDevices: 1,
-    priceEur: "1.99",
-    priceRon: 10,
+    priceEur: "3.80",
+    priceRon: 19,
     days: 30,
+    durations: {
+      "1m": { key: "1m", label: "1 Lună", days: 30, priceRon: 19, priceEur: "3.80", perMonthRon: 19, note: "" },
+      "3m": { key: "3m", label: "3 Luni", days: 90, priceRon: 49, priceEur: "9.80", perMonthRon: 16, note: "~16 lei/lună" },
+      "12m": { key: "12m", label: "12 Luni", days: 365, priceRon: 169, priceEur: "33.80", perMonthRon: 14, note: "~14 lei/lună" },
+    },
   },
   family: {
     key: "family",
     name: "Family",
-    maxDevices: 3,
-    priceEur: "3.99",
-    priceRon: 20,
+    maxDevices: 5,
+    priceEur: "5.80",
+    priceRon: 29,
     days: 30,
+    durations: {
+      "1m": { key: "1m", label: "1 Lună", days: 30, priceRon: 29, priceEur: "5.80", perMonthRon: 29, note: "" },
+      "3m": { key: "3m", label: "3 Luni", days: 90, priceRon: 75, priceEur: "15.00", perMonthRon: 25, note: "25 lei/lună" },
+      "6m": { key: "6m", label: "6 Luni", days: 180, priceRon: 139, priceEur: "27.80", perMonthRon: 23, note: "~23 lei/lună • 1 lună gratis" },
+      "12m": { key: "12m", label: "12 Luni", days: 365, priceRon: 249, priceEur: "49.80", perMonthRon: 21, note: "~21 lei/lună • peste 3 luni gratis" },
+    },
   },
   founding: {
     key: "founding",
-    name: "Founding Member",
-    maxDevices: 3,
-    priceEur: "2.49",
-    priceRon: 12,
+    name: "Family FONDATOR",
+    maxDevices: 5,
+    priceEur: "3.80",
+    priceRon: 19,
     days: 30,
+    durations: {
+      "1m": { key: "1m", label: "1 Lună", days: 30, priceRon: 19, priceEur: "3.80", perMonthRon: 19, note: "19 lei/lună blocat" },
+      "3m": { key: "3m", label: "3 Luni", days: 90, priceRon: 57, priceEur: "11.40", perMonthRon: 19, note: "19 lei/lună blocat" },
+      "6m": { key: "6m", label: "6 Luni", days: 180, priceRon: 114, priceEur: "22.80", perMonthRon: 19, note: "19 lei/lună blocat" },
+      "12m": { key: "12m", label: "12 Luni", days: 365, priceRon: 228, priceEur: "45.60", perMonthRon: 19, note: "19 lei/lună blocat" },
+    },
   },
 };
 
@@ -36,22 +53,42 @@ export const PROMO_CODES = {
   FONDATOR: {
     code: "FONDATOR",
     planKey: "founding",
-    priceEur: "2.49",
-    priceRon: 12,
-    maxDevices: 3,
-    label: "Founding Member (2,49 € / lună • 3 dispozitive)",
+    priceEur: "3.80",
+    priceRon: 19,
+    maxDevices: 5,
+    label: "Family FONDATOR (19 lei / lună • 5 dispozitive • preț blocat)",
   },
 };
 
 export const DEFAULT_PRICE_EUR = PLANS.family.priceEur;
 export const PLAN_PRICE_RON = PLANS.family.priceRon;
 
-export function resolvePlanPricing(planKey, promoCodeRaw = "") {
+export function resolveEffectiveMaxDevices(account) {
+  if (!account) return 5;
+  const plan = String(account.plan || "trial").trim().toLowerCase();
+  if (plan === "solo") return Math.max(1, Number(account.max_devices || 1));
+  if (plan === "trial" || plan === "family" || plan === "founding") {
+    return Math.max(5, Number(account.max_devices || 5));
+  }
+  return Math.max(1, Number(account.max_devices || 5));
+}
+
+export function resolvePlanPricing(planKey, promoCodeRaw = "", durationKeyRaw = "1m") {
   const promo = String(promoCodeRaw || "").trim().toUpperCase();
+  const durKeyIn = String(durationKeyRaw || "1m").trim().toLowerCase();
   if (promo && PROMO_CODES[promo]) {
     const pr = PROMO_CODES[promo];
+    const base = PLANS.founding;
+    const dur = (base.durations && base.durations[durKeyIn]) || base.durations["1m"];
     return {
-      ...PLANS.founding,
+      ...base,
+      durationKey: dur.key,
+      durationLabel: dur.label,
+      durationNote: dur.note,
+      days: dur.days,
+      priceRon: dur.priceRon,
+      priceEur: dur.priceEur,
+      perMonthRon: dur.perMonthRon,
       promoCode: promo,
       promoValid: true,
       promoLabel: pr.label,
@@ -59,8 +96,16 @@ export function resolvePlanPricing(planKey, promoCodeRaw = "") {
   }
   const cleanPlan = String(planKey || "").trim().toLowerCase();
   const base = PLANS[cleanPlan] || PLANS.family;
+  const dur = (base.durations && base.durations[durKeyIn]) || base.durations["1m"];
   return {
     ...base,
+    durationKey: dur.key,
+    durationLabel: dur.label,
+    durationNote: dur.note,
+    days: dur.days,
+    priceRon: dur.priceRon,
+    priceEur: dur.priceEur,
+    perMonthRon: dur.perMonthRon,
     promoCode: promo || "",
     promoValid: false,
     promoLabel: "",
@@ -444,7 +489,7 @@ export async function createOrGetDeviceAccount(db, deviceId, deviceLabel = "Andr
 
   await db
     .prepare(
-      "INSERT INTO accounts (id, account_code, identifier, pin_hash, plan, max_devices, status, trial_started_at, expires_at, legacy_pairing_code, last_seen_at, created_at, updated_at) VALUES (?, ?, NULL, NULL, 'trial', 3, 'trial_pending', NULL, NULL, ?, ?, ?, ?)"
+      "INSERT INTO accounts (id, account_code, identifier, pin_hash, plan, max_devices, status, trial_started_at, expires_at, legacy_pairing_code, last_seen_at, created_at, updated_at) VALUES (?, ?, NULL, NULL, 'trial', 5, 'trial_pending', NULL, NULL, ?, ?, ?, ?)"
     )
     .bind(accId, accCode, pairCode, now, now, now)
     .run();
@@ -491,7 +536,7 @@ export async function ensureDeviceSlotForAccount(db, account, deviceId, deviceLa
     return { ok: true, device: existing, devicesCount: list.length };
   }
 
-  const maxDev = Math.max(1, Number(account.max_devices || 1));
+  const maxDev = resolveEffectiveMaxDevices(account);
   if (list.length >= maxDev) {
     return {
       ok: false,

@@ -73,8 +73,8 @@ export async function onRequestPost(context) {
       externalTxId: `VOUCHER:${voucherCode}`,
       planKey: pricing.key,
       amountRon: pricing.priceRon,
-      currency: "EUR",
-      amountCharged: `${pricing.priceEur} EUR (Voucher)`,
+      currency: "RON",
+      amountCharged: `${pricing.priceRon} RON (Voucher)`,
       days: Number(voucher.days || 30),
       note: `Activare prin cod ${voucherCode} (${pricing.name})`,
     });

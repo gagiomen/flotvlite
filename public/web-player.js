@@ -268,6 +268,7 @@ function syncWebAuthTabUI(lic) {
 
 async function loadWebDevicesList() {
   const listEl = document.getElementById('web-devices-list');
+  const counterEl = document.getElementById('web-devices-counter');
   if (!listEl || !currentBootSessionToken) return;
   listEl.innerHTML = '<div style="color:#94a3b8;font-size:12px;">Se încarcă dispozitivele...</div>';
   try {
@@ -278,6 +279,10 @@ async function loadWebDevicesList() {
       return;
     }
     const devs = data.devices || [];
+    const maxDev = Number(data.max_devices || (currentLicenseInfo && currentLicenseInfo.max_devices) || 5);
+    if (counterEl) {
+      counterEl.textContent = `${devs.length} / ${maxDev} dispozitive active`;
+    }
     listEl.innerHTML = '';
     devs.forEach((d) => {
       const row = document.createElement('div');
@@ -364,7 +369,7 @@ function showWebLicenseGate(lic, allowDismiss = false) {
   const payEl = document.getElementById('web-pay-link');
   const qrPayEl = document.getElementById('web-qr-pay-anchor');
   const qrUrlLbl = document.getElementById('web-qr-url-label');
-  const closeBtn = document.getElementById('btn-web-close-gate');
+  const closeTopBtn = document.getElementById('btn-web-close-top');
   const msgEl = document.getElementById('web-gate-msg');
   const canvas = document.getElementById('web-qr-canvas');
 
@@ -379,16 +384,24 @@ function showWebLicenseGate(lic, allowDismiss = false) {
     window.renderFloQr(canvas, payUrl);
   }
 
+  // Default to "Salvează / Cont Nou" when Trial account has no Email/PIN yet
+  if (lic.needs_credentials && !lic.identifier) {
+    webAuthMode = 'register';
+  } else if (webAuthMode === 'register' && lic.identifier) {
+    webAuthMode = 'login';
+  }
+
+  const devMax = lic.max_devices || (lic.plan === 'solo' ? 1 : 5);
   if (lic.licensed && allowDismiss) {
     if (titleEl) titleEl.textContent = formatRemainingText(lic);
-    if (subEl) subEl.textContent = `Pachet ${lic.plan === 'solo' ? 'Solo (1 dev)' : 'Family / Trial (3 dev + Cloud Sync)'}. Poți salva email+PIN sau prelungi oricând (+30 zile).`;
-    if (closeBtn) closeBtn.classList.remove('hidden');
+    if (subEl) subEl.textContent = `Pachet ${lic.plan === 'solo' ? 'Solo (1 dev)' : `Family / Trial (${devMax} dev + Cloud Sync)`}. Poți salva Email + PIN sau prelungi oricând.`;
+    if (closeTopBtn) closeTopBtn.classList.remove('hidden');
     if (msgEl) msgEl.textContent = 'Acces activ. Poți continua vizionarea sau gestiona dispozitivele.';
     stopWebLicensePoller();
   } else {
     if (titleEl) titleEl.textContent = lic.status === 'banned' ? 'Acces Blocat pe Acest Cont' : (lic.revoked ? 'Dispozitiv Deconectat' : 'Perioada de Probă 48h a Expirat');
-    if (subEl) subEl.textContent = 'Scanează codul QR cu telefonul sau alege pachetul Solo (1,99€) / Family (3,99€) pentru deblocare instantă.';
-    if (closeBtn) closeBtn.classList.add('hidden');
+    if (subEl) subEl.textContent = 'Alege pachetul Solo (19 lei • 1 dev) sau Family (29 lei • 5 dev + Cloud Sync) pentru deblocare instantă.';
+    if (closeTopBtn) closeTopBtn.classList.add('hidden');
     if (msgEl) msgEl.textContent = '🔄 Verificare automată activă la fiecare 4 secunde...';
     startWebLicensePoller();
   }
@@ -530,7 +543,9 @@ async function bootstrapLicensedPlayer(playAfter = true) {
 
 function setupWebLicenseControls() {
   const btnLic = document.getElementById('btn-license-status');
-  const btnClose = document.getElementById('btn-web-close-gate');
+  const btnCloseTop = document.getElementById('btn-web-close-top');
+  const btnCopyId = document.getElementById('btn-web-copy-id');
+  const btnSharePay = document.getElementById('btn-web-share-pay');
   const btnCheck = document.getElementById('btn-web-check-lic');
   const btnRedeem = document.getElementById('btn-web-redeem');
   const inpVoucher = document.getElementById('web-voucher-input');
@@ -603,14 +618,53 @@ function setupWebLicenseControls() {
     btnAuthSub.addEventListener('click', executeAuth);
   }
 
-  if (btnClose) btnClose.addEventListener('click', hideWebLicenseGate);
+  if (btnCloseTop) btnCloseTop.addEventListener('click', hideWebLicenseGate);
+  if (btnCopyId) {
+    btnCopyId.addEventListener('click', async () => {
+      const code = (currentLicenseInfo && (currentLicenseInfo.account_code || currentLicenseInfo.pairing_code)) || '';
+      if (!code) return;
+      const txt = `#${code}`;
+      try {
+        await navigator.clipboard.writeText(txt);
+        btnCopyId.textContent = '✅ Copiat';
+        setTimeout(() => { btnCopyId.textContent = '📋 Copiază ID'; }, 1800);
+        if (msgEl) msgEl.textContent = `ID-ul ${txt} a fost copiat!`;
+      } catch {
+        if (msgEl) msgEl.textContent = `ID Cont: ${txt}`;
+      }
+    });
+  }
+  if (btnSharePay) {
+    btnSharePay.addEventListener('click', async () => {
+      const code = (currentLicenseInfo && (currentLicenseInfo.account_code || currentLicenseInfo.pairing_code)) || '';
+      const payUrl = (currentLicenseInfo && currentLicenseInfo.pay_url) || `${location.origin}/pay?code=${encodeURIComponent(code)}`;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'Flo Lite TV • Plată Abonament', text: `Activare cont #${code}`, url: payUrl });
+          return;
+        } catch {}
+      }
+      try {
+        await navigator.clipboard.writeText(payUrl);
+        btnSharePay.textContent = '✅ Link copiat';
+        setTimeout(() => { btnSharePay.textContent = '📤 Share link plată'; }, 1800);
+        if (msgEl) msgEl.textContent = 'Linkul de plată a fost copiat!';
+      } catch {
+        location.href = payUrl;
+      }
+    });
+  }
   if (btnCheck) {
     btnCheck.addEventListener('click', async () => {
       if (msgEl) msgEl.textContent = 'Se verifică licența pe server...';
       try {
         const ok = await bootstrapLicensedPlayer(true);
-        if (ok) hideWebLicenseGate();
-        else if (msgEl) msgEl.textContent = 'Încă blocat. Achită pe telefon sau introdu un cod voucher.';
+        if (ok) {
+          if (msgEl) msgEl.textContent = '✅ Status actualizat.';
+          if (currentLicenseInfo) showWebLicenseGate(currentLicenseInfo, Boolean(currentLicenseInfo.licensed));
+        } else if (msgEl) {
+          msgEl.textContent = 'Încă blocat. Achită sau introdu un cod voucher.';
+        }
       } catch {
         if (msgEl) msgEl.textContent = 'Eroare la conectare cu serverul.';
       }

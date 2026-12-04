@@ -27,6 +27,7 @@ export async function onRequestPost(context) {
     const senderName = String(body.sender_name || "").trim().slice(0, 60);
     const planKey = String(body.plan || "family").trim().toLowerCase();
     const promoCode = String(body.promo_code || "").trim().toUpperCase();
+    const durationKey = String(body.duration || "1m").trim().toLowerCase();
     const provider = PROVIDERS[body.provider] ? body.provider : "transfer";
     const cfg = PROVIDERS[provider];
 
@@ -35,13 +36,13 @@ export async function onRequestPost(context) {
     const acc = await findAccountByAnyCode(env.DB, rawCode);
     if (!acc) return jsonResponse({ error: "Cont negăsit" }, 404);
 
-    const pricing = resolvePlanPricing(planKey, promoCode);
+    const pricing = resolvePlanPricing(planKey, promoCode, durationKey);
     const now = Date.now();
 
-    // Avoid duplicate pending spam within 2 mins for exact same account & plan
+    // Avoid duplicate pending spam within 2 mins for exact same account & plan & amount
     const recent = await env.DB
-      .prepare("SELECT id FROM payments WHERE account_id = ? AND plan = ? AND pending_verification = 1 AND status = 'pending' AND created_at > ?")
-      .bind(acc.id, pricing.key, now - 2 * 60 * 1000)
+      .prepare("SELECT id FROM payments WHERE account_id = ? AND plan = ? AND amount_ron = ? AND pending_verification = 1 AND status = 'pending' AND created_at > ?")
+      .bind(acc.id, pricing.key, pricing.priceRon, now - 2 * 60 * 1000)
       .first();
 
     if (recent) {
@@ -49,14 +50,14 @@ export async function onRequestPost(context) {
     }
 
     const payId = randomId(cfg.prefix);
-    const charged = `${pricing.priceEur} EUR / ${pricing.priceRon} RON`;
+    const charged = `${pricing.priceRon} RON (~${pricing.priceEur} EUR)`;
     const senderInfo = senderName ? ` • Plătitor: ${senderName}` : "";
     const promoInfo = pricing.promoValid ? ` • Promo: ${pricing.promoCode}` : "";
-    const note = `${cfg.label} • ${pricing.name} (${pricing.maxDevices} dev)${promoInfo}${senderInfo}`;
+    const note = `${cfg.label} • ${pricing.name} ${pricing.durationLabel} (${pricing.maxDevices} dev • ${pricing.days} zile)${promoInfo}${senderInfo}`;
 
     await env.DB
       .prepare(
-        "INSERT INTO payments (id, account_id, license_id, provider, external_tx_id, plan, promo_code, amount_ron, currency, amount_charged, status, pending_verification, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'EUR', ?, 'pending', 1, ?, ?)"
+        "INSERT INTO payments (id, account_id, license_id, provider, external_tx_id, plan, promo_code, amount_ron, currency, amount_charged, status, pending_verification, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'RON', ?, 'pending', 1, ?, ?)"
       )
       .bind(
         payId,
@@ -78,8 +79,8 @@ export async function onRequestPost(context) {
       env,
       `💳 <b>Notificare plată nouă Flo Lite TV 5.0</b>\n` +
         `🆔 Cont: <code>#${acc.account_code}</code>${acc.identifier ? ` (${acc.identifier})` : ""}\n` +
-        `📦 Pachet: <b>${pricing.name}</b> (${pricing.maxDevices} dispozitiv${pricing.maxDevices > 1 ? "e" : ""})\n` +
-        `💶 Sumă: <b>${pricing.priceEur} € (${pricing.priceRon} RON)</b>${pricing.promoValid ? ` [Promo: ${pricing.promoCode}]` : ""}\n` +
+        `📦 Pachet: <b>${pricing.name}</b> • ${pricing.durationLabel} (${pricing.days} zile, ${pricing.maxDevices} dispozitiv${pricing.maxDevices > 1 ? "e" : ""})\n` +
+        `💵 Sumă: <b>${pricing.priceRon} lei</b> (~${pricing.priceEur} €)${pricing.promoValid ? ` [Promo: ${pricing.promoCode}]` : ""}\n` +
         `🏦 Metodă: ${cfg.label}${senderName ? `\n👤 Nume/Detalii: ${senderName}` : ""}\n` +
         `🔗 <a href="${origin}/admin">Deschide Admin pentru activare 1-click</a>`
     );

@@ -15,7 +15,7 @@
       <div class="header-top-row">
         <div class="brand">
           <span class="brand-logo">📺</span>
-          <span class="brand-title">FloLite <span id="web-brand-version" class="highlight">v5.0.6-Web</span></span>
+          <span class="brand-title">FloLite <span id="web-brand-version" class="highlight">v5.1.0-Web</span></span>
           <span id="channel-counter" class="hidden">0 Canale</span>
         </div>
 
@@ -486,6 +486,7 @@
   <!-- Flo Lite TV 5.0 Unified Account, Trial 48h & Payment Modal -->
   <div id="web-license-overlay" class="web-gate-overlay hidden">
     <div class="web-gate-card">
+      <button id="btn-web-close-top" type="button" class="web-gate-close-x hidden" title="Închide">✕</button>
       <div class="web-qr-box">
         <canvas id="web-qr-canvas" width="220" height="220"></canvas>
         <div id="web-qr-url-label" class="web-qr-url">flotvlite.pages.dev/pay</div>
@@ -494,20 +495,31 @@
           <a href="/pay" id="web-qr-pay-anchor" style="font-size:11px;color:#0284c7;font-weight:700;text-decoration:underline;">💳 Pagină Plată</a>
         </div>
       </div>
-      <div>
-        <h2 id="web-gate-title" class="web-gate-title">Flo Lite TV 5.0 • Cont & Licență</h2>
-        <p id="web-gate-sub" class="web-gate-sub">Trial complet de 48 ore la primul Play. Autentifică-te pentru Cloud Sync (Favorite + Continuă vizionarea) pe până la 3 dispozitive.</p>
+      <div class="web-gate-body">
+        <div class="web-gate-header-row">
+          <h2 id="web-gate-title" class="web-gate-title">Flo Lite TV 5.0 • Cont & Licență</h2>
+          <button id="btn-web-check-lic" type="button" class="web-refresh-icon" title="Reîmprospătează statusul">↻</button>
+        </div>
+        <p id="web-gate-sub" class="web-gate-sub">Trial complet 48h la primul Play. Cloud Sync (Favorite + Continuă vizionarea) pe până la 5 dispozitive.</p>
         <div class="web-code-box">
-          <div>
+          <div class="web-code-left">
             <div class="web-code-lbl">ID Cont Unificat</div>
             <div id="web-gate-code" class="web-code-val">#--</div>
             <div id="web-gate-ident" style="font-size:12px;color:#94a3b8;">--</div>
+            <div id="web-mobile-id-actions" class="web-mobile-id-actions">
+              <button id="btn-web-copy-id" type="button" class="web-id-chip-btn">📋 Copiază ID</button>
+              <button id="btn-web-share-pay" type="button" class="web-id-chip-btn web-id-chip-share">📤 Share link plată</button>
+            </div>
           </div>
-          <div style="text-align:right;">
-            <div class="web-code-lbl">Pachete Lunare</div>
-            <div class="web-price-val">Solo 1,99€ • Family 3,99€</div>
-            <div style="font-size:11px;color:#38bdf8;">Cod FONDATOR: 2,49€/lună</div>
+          <div class="web-pricing-summary">
+            <div class="web-code-lbl">Pachete Lunare (LEI)</div>
+            <div class="web-price-line"><span>Solo:</span> <b>19 lei</b> <small>(1 dev)</small></div>
+            <div class="web-price-line web-price-family"><span>Family:</span> <b>29 lei</b> <small>(5 dev + Cloud Sync)</small></div>
+            <div class="web-promo-note">Cod <b>FONDATOR</b>: 19 lei/lună</div>
           </div>
+        </div>
+        <div class="web-gate-actions">
+          <a id="web-pay-link" href="/pay" class="web-gate-btn web-gate-btn-primary web-gate-cta-full">💳 Alege Pachet & Plătește</a>
         </div>
 
         <!-- Unified Login / Save Account / Register Tabs -->
@@ -518,7 +530,7 @@
             <button id="web-tab-devices" type="button" class="web-auth-tab">📱 Dispozitive</button>
           </div>
           <div id="web-auth-form" class="web-auth-form">
-            <input id="web-auth-ident" type="text" placeholder="Email sau Username (ex: ion@gmail.com)" maxlength="80">
+            <input id="web-auth-ident" type="text" placeholder="Email sau Utilizator" maxlength="80">
             <input id="web-auth-pin" type="password" inputmode="numeric" placeholder="PIN (4-6 cifre)" maxlength="6" style="max-width:130px;">
             <button id="btn-web-auth-submit" type="button" class="web-gate-btn web-gate-btn-primary">Intră</button>
           </div>
@@ -530,22 +542,23 @@
             </div>
           </div>
           <div id="web-devices-panel" class="web-devices-panel hidden">
+            <div id="web-devices-counter" class="web-devices-counter">0 / 5 dispozitive active</div>
             <div id="web-devices-list" class="web-devices-list"></div>
           </div>
         </div>
 
-        <div class="web-gate-actions">
-          <a id="web-pay-link" href="/pay" class="web-gate-btn web-gate-btn-primary">💳 Alege Pachet & Plătește</a>
-          <a href="/FloLite-TV-v5.0.apk" download="FloLite-TV-v5.0.apk" class="web-gate-btn web-gate-btn-apk">📺 TV APK</a>
-          <a href="/FloLite-Mobile-v5.0.apk" download="FloLite-Mobile-v5.0.apk" class="web-gate-btn web-gate-btn-apk">📱 Mobil APK</a>
-          <button id="btn-web-check-lic" class="web-gate-btn web-gate-btn-sec">🔄 Verifică</button>
-          <button id="btn-web-close-gate" class="web-gate-btn web-gate-btn-sec hidden">✕ Continuă Vizionarea</button>
-        </div>
         <div class="web-voucher-row">
-          <input id="web-voucher-input" type="text" placeholder="Cod Voucher (ex: FLO5-XXXX-YYYY)" maxlength="24">
+          <input id="web-voucher-input" type="text" placeholder="Cod Voucher (ex: FLO5-XXXX-XXXX)" maxlength="24">
           <button id="btn-web-redeem" class="web-gate-btn web-gate-btn-primary">Activează</button>
         </div>
         <div id="web-gate-msg" class="web-gate-msg">Trial 48h gratuit la primul Play • Fără obligații.</div>
+        <div class="web-apk-footer">
+          <span class="web-apk-footer-lbl">Instalează aplicația dedicată:</span>
+          <div class="web-apk-footer-links">
+            <a href="/FloLite-TV-v5.0.apk" download="FloLite-TV-v5.0.apk" class="web-apk-mini-btn">📺 TV APK</a>
+            <a href="/FloLite-Mobile-v5.0.apk" download="FloLite-Mobile-v5.0.apk" class="web-apk-mini-btn">📱 Mobil APK</a>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -558,7 +571,7 @@
         <p id="web-limit-sub" class="web-gate-sub">Ai atins limita de dispozitive simultane pentru pachetul tău. Deconectează un dispozitiv mai jos pentru a face loc acestuia:</p>
         <div id="web-limit-devices-list" class="web-devices-list" style="margin-bottom:14px;"></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <a id="web-limit-upgrade-link" href="/pay" class="web-gate-btn web-gate-btn-primary">⬆️ Upgrade la Family (3 dispozitive)</a>
+          <a id="web-limit-upgrade-link" href="/pay" class="web-gate-btn web-gate-btn-primary">⬆️ Upgrade la Family (5 dispozitive)</a>
           <button id="btn-web-limit-cancel" type="button" class="web-gate-btn web-gate-btn-sec">Închide</button>
         </div>
       </div>
@@ -570,6 +583,6 @@
   <script src="/vendor/hls.min.js" defer></script>
   <script src="/vendor/mpegts.min.js" defer></script>
   <script src="/vendor/qr.js" defer></script>
-  <script src="/web-player.js?v=506" defer></script>
+  <script src="/web-player.js?v=510" defer></script>
 </body>
 </html>
