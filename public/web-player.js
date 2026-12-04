@@ -5547,6 +5547,8 @@ function playMovieSourceIndex(idx, resumeSeconds = 0) {
     if (statusBox) statusBox.classList.add('hidden');
     try { video.pause(); video.removeAttribute('src'); } catch {}
     video.classList.add('hidden');
+    embedFrame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation');
+    embedFrame.setAttribute('referrerpolicy', 'origin');
     embedFrame.src = src.embedUrl || moviesState.embedFallbackUrl;
     embedFrame.classList.remove('hidden');
     renderMoviesSourceMenu();

@@ -413,7 +413,7 @@
     <div id="movies-player-overlay" class="movies-player-overlay hidden">
       <div class="movies-player-stage" id="movies-player-stage">
         <video id="movies-video-player" playsinline crossorigin="anonymous"></video>
-        <iframe id="movies-embed-frame" class="movies-embed-frame hidden" referrerpolicy="origin" frameborder="0" allowfullscreen allow="autoplay; fullscreen; encrypted-media; picture-in-picture"></iframe>
+        <iframe id="movies-embed-frame" class="movies-embed-frame hidden" referrerpolicy="origin" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" frameborder="0" allowfullscreen allow="autoplay; fullscreen; encrypted-media; picture-in-picture"></iframe>
 
         <!-- Custom Synced Subtitle Cue Overlay -->
         <div id="movies-sub-cue" class="movies-sub-cue sub-size-md hidden"></div>
@@ -807,6 +807,6 @@
   <script src="/vendor/hls.min.js" defer></script>
   <script src="/vendor/mpegts.min.js" defer></script>
   <script src="/vendor/qr.js" defer></script>
-  <script src="/web-player.js?v=543" defer></script>
+  <script src="/web-player.js?v=544" defer></script>
 </body>
 </html>
