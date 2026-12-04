@@ -1,12 +1,14 @@
 import {
   DAY_MS,
   ensureDeviceSlotForAccount,
+  extractHardwareInfo,
   handleOptions,
   isValidPin,
   jsonResponse,
   normalizeIdentifier,
   normalizeLookupCode,
   signAccountSessionToken,
+  upsertHardwareLock,
   verifyPin,
 } from "../_shared.js";
 import { buildPublicAccountObj } from "./register.js";
@@ -54,6 +56,7 @@ export async function onRequestPost(context) {
     const now = Date.now();
     const secret = env.SESSION_SECRET || env.ADMIN_SECRET || "";
     const origin = new URL(request.url).origin;
+    const hwInfo = await extractHardwareInfo(request, body);
     const slot = await ensureDeviceSlotForAccount(env.DB, acc, deviceId, deviceLabel, clientType);
 
     if (!slot.ok) {
@@ -76,6 +79,8 @@ export async function onRequestPost(context) {
         409
       );
     }
+
+    await upsertHardwareLock(env.DB, acc.id, slot.device.device_id, clientType || slot.device.client_type || "web", hwInfo);
 
     const token = await signAccountSessionToken(secret, {
       accountId: acc.id,

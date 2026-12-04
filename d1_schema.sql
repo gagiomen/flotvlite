@@ -134,3 +134,25 @@ CREATE TABLE IF NOT EXISTS stream_catalog (
   version INTEGER NOT NULL DEFAULT 1,
   updated_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS device_hardware_locks (
+  hardware_fp TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  mac_address TEXT,
+  last_ip_hash TEXT,
+  client_type TEXT NOT NULL DEFAULT 'web',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_hwlock_mac ON device_hardware_locks(mac_address);
+CREATE INDEX IF NOT EXISTS idx_hwlock_account ON device_hardware_locks(account_id);
+
+CREATE TABLE IF NOT EXISTS ip_trial_locks (
+  ip_hash TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL,
+  client_type TEXT NOT NULL DEFAULT 'web',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);

@@ -3,7 +3,9 @@ document.addEventListener('error', (ev) => {
   if (el && el.tagName === 'IMG' && !el.dataset.fbApplied) {
     el.dataset.fbApplied = '1';
     if (el.classList && (el.classList.contains('vod-card-thumb') || el.classList.contains('vod-detail-poster'))) {
-      el.src = el.dataset.vodType === 'cinepub' ? '/logos/cinepub.png' : '/logos/cartoonix.png';
+      el.src = el.dataset.vodType === 'cinepub'
+        ? '/logos/cinepub.png'
+        : (el.dataset.vodType === 'cinemaraton' ? '/logos/cinemaratonplay.png' : '/logos/cartoonix.png');
     } else if (state.currentMode === 'radio') {
       el.src = '/logos/Radio939.png';
     } else {
@@ -12,14 +14,103 @@ document.addEventListener('error', (ev) => {
   }
 }, true);
 
+let cachedWebHwFp = localStorage.getItem('flolite_web_hw_fp') || '';
+
+function readCookieVal(name) {
+  const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
+  return m ? decodeURIComponent(m[1]) : '';
+}
+
+function writeCookieVal(name, val) {
+  try {
+    document.cookie = `${name}=${encodeURIComponent(val)}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  } catch {}
+}
+
+async function computeWebHardwareFp() {
+  if (cachedWebHwFp && cachedWebHwFp.startsWith('WEBFP-') && cachedWebHwFp.length >= 20) {
+    return cachedWebHwFp;
+  }
+  const cookieFp = readCookieVal('flolite_web_hw_fp');
+  if (cookieFp && cookieFp.startsWith('WEBFP-') && cookieFp.length >= 20) {
+    cachedWebHwFp = cookieFp;
+    localStorage.setItem('flolite_web_hw_fp', cookieFp);
+    return cookieFp;
+  }
+
+  let glInfo = '';
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl') || c.getContext('experimental-webgl');
+    if (gl) {
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      if (dbg) {
+        glInfo = `${gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL)}|${gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)}`;
+      } else {
+        glInfo = `${gl.getParameter(gl.VENDOR)}|${gl.getParameter(gl.RENDERER)}`;
+      }
+    }
+  } catch {}
+
+  let canvasSig = '';
+  try {
+    const c = document.createElement('canvas');
+    c.width = 220;
+    c.height = 44;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      ctx.textBaseline = 'top';
+      ctx.font = '14px Arial';
+      ctx.fillStyle = '#069';
+      ctx.fillRect(10, 4, 80, 20);
+      ctx.fillStyle = '#f60';
+      ctx.fillText('FloLite-HW-FP-5.0', 4, 12);
+      canvasSig = c.toDataURL().slice(-64);
+    }
+  } catch {}
+
+  let tz = '';
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch {}
+  const raw = [
+    navigator.platform || '',
+    navigator.hardwareConcurrency || 0,
+    navigator.deviceMemory || 0,
+    navigator.maxTouchPoints || 0,
+    screen.width || 0,
+    screen.height || 0,
+    screen.colorDepth || 0,
+    Math.round((window.devicePixelRatio || 1) * 100),
+    tz,
+    glInfo,
+    canvasSig,
+  ].join('||');
+
+  try {
+    const dig = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+    const hex = Array.from(new Uint8Array(dig), b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+    cachedWebHwFp = 'WEBFP-' + hex.slice(0, 24);
+  } catch {
+    let h = 2166136261;
+    for (let i = 0; i < raw.length; i++) {
+      h ^= raw.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    cachedWebHwFp = 'WEBFP-' + (h >>> 0).toString(16).toUpperCase().padStart(8, '0') + '00000000';
+  }
+  localStorage.setItem('flolite_web_hw_fp', cachedWebHwFp);
+  writeCookieVal('flolite_web_hw_fp', cachedWebHwFp);
+  return cachedWebHwFp;
+}
+
 function getOrCreateWebDeviceId() {
-  let id = localStorage.getItem('flolite_web_device_id');
+  let id = localStorage.getItem('flolite_web_device_id') || readCookieVal('flolite_web_device_id');
   if (!id || id.length < 12) {
     const arr = new Uint8Array(8);
     crypto.getRandomValues(arr);
     id = 'WEB-' + Array.from(arr, b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-    localStorage.setItem('flolite_web_device_id', id);
   }
+  localStorage.setItem('flolite_web_device_id', id);
+  writeCookieVal('flolite_web_device_id', id);
   return id;
 }
 
@@ -316,9 +407,10 @@ function startWebLicensePoller() {
   webLicensePollTimer = setInterval(async () => {
     try {
       const devId = getOrCreateWebDeviceId();
+      const hwFp = await computeWebHardwareFp();
       const q = currentBootSessionToken
-        ? `st=${encodeURIComponent(currentBootSessionToken)}&device_id=${encodeURIComponent(devId)}`
-        : `device_id=${encodeURIComponent(devId)}`;
+        ? `st=${encodeURIComponent(currentBootSessionToken)}&device_id=${encodeURIComponent(devId)}&fp=${encodeURIComponent(hwFp)}`
+        : `device_id=${encodeURIComponent(devId)}&fp=${encodeURIComponent(hwFp)}`;
       const res = await fetch(`/api/tv/status?${q}`);
       if (!res.ok) return;
       const st = await res.json();
@@ -335,10 +427,11 @@ function startWebLicensePoller() {
 async function notifyPlaybackStarted() {
   try {
     const devId = getOrCreateWebDeviceId();
+    const hwFp = await computeWebHardwareFp();
     const res = await fetch('/api/playback/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ session_token: currentBootSessionToken, device_id: devId }),
+      body: JSON.stringify({ session_token: currentBootSessionToken, device_id: devId, hardware_fp: hwFp }),
     });
     const data = await res.json();
     if (res.status === 403 || !data.playable) {
@@ -359,11 +452,13 @@ async function notifyPlaybackStarted() {
 
 async function bootstrapLicensedPlayer(playAfter = true) {
   const devId = getOrCreateWebDeviceId();
+  const hwFp = await computeWebHardwareFp();
   const res = await fetch('/api/tv/bootstrap', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       device_id: devId,
+      hardware_fp: hwFp,
       device_label: getWebDeviceLabel(),
       client_type: 'web',
       session_token: currentBootSessionToken,
@@ -476,9 +571,10 @@ function setupWebLicenseControls() {
       try {
         const isSavingGuest = webAuthMode === 'register' && currentLicenseInfo && currentLicenseInfo.needs_credentials && currentBootSessionToken;
         const endpoint = isSavingGuest ? '/api/auth/profile' : (webAuthMode === 'register' ? '/api/auth/register' : '/api/auth/login');
+        const hwFp = await computeWebHardwareFp();
         const payload = isSavingGuest
           ? { identifier, pin, session_token: currentBootSessionToken }
-          : { identifier, pin, device_id: getOrCreateWebDeviceId(), device_label: getWebDeviceLabel(), client_type: 'web', migrate_current: true };
+          : { identifier, pin, device_id: getOrCreateWebDeviceId(), hardware_fp: hwFp, device_label: getWebDeviceLabel(), client_type: 'web', migrate_current: true };
         const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -585,8 +681,10 @@ const state = {
   // VOD State
   cartoonixCatalog: [],
   cinepubCatalog: [],
+  cinemaratonCatalog: [],
+  cinemaratonCategories: [],
   vodLoaded: false,
-  activeVodPlatform: 'cartoonix', // 'cartoonix' or 'cinepub'
+  activeVodPlatform: 'cartoonix', // 'cartoonix', 'cinepub', or 'cinemaraton'
   currentVodCategory: 'Toate',
   vodSearchQuery: '',
   currentVodShow: null,
@@ -667,6 +765,7 @@ const dom = {
   btnScrollToPlayer: document.getElementById('btn-scroll-to-player'),
   tabVodCartoonix: document.getElementById('tab-vod-cartoonix'),
   tabVodCinepub: document.getElementById('tab-vod-cinepub'),
+  tabVodCinemaraton: document.getElementById('tab-vod-cinemaraton'),
   vodSearchInput: document.getElementById('vod-search-input'),
   btnClearVodSearch: document.getElementById('btn-clear-vod-search'),
   vodCategoriesBar: document.getElementById('vod-categories-bar'),
@@ -2568,6 +2667,14 @@ function setupEventListeners() {
     });
   }
 
+  if (dom.tabVodCinemaraton) {
+    dom.tabVodCinemaraton.addEventListener('click', () => {
+      state.activeVodPlatform = 'cinemaraton';
+      state.currentVodCategory = 'Toate Filmele';
+      renderVodUI();
+    });
+  }
+
   if (dom.btnVodBackCatalog) {
     dom.btnVodBackCatalog.addEventListener('click', closeVodPlayer);
   }
@@ -3219,17 +3326,26 @@ function encodeUriPath(path) {
   return path.split('/').map(part => encodeURIComponent(part)).join('/');
 }
 
-// VOD Library: Cartoonix & Cinepub (Authenticated via Cloudflare D1)
+// VOD Library: Cartoonix, Cinepub & Cinemaraton Play
 async function ensureVodCatalogLoaded() {
   if (state.vodLoaded || !currentBootSessionToken) return;
   try {
-    const res = await fetch(`/api/vod/catalog?st=${encodeURIComponent(currentBootSessionToken)}`);
-    if (!res.ok) return;
-    const vodData = await res.json();
-    state.cartoonixCatalog = Array.isArray(vodData.cartoonix) ? vodData.cartoonix : [];
-    const cineObj = vodData.cinepub || {};
-    state.cinepubCatalog = Array.isArray(cineObj.movies) ? cineObj.movies : (Array.isArray(cineObj) ? cineObj : []);
-    if (state.cartoonixCatalog.length || state.cinepubCatalog.length) {
+    const [res, cmRes] = await Promise.all([
+      fetch(`/api/vod/catalog?st=${encodeURIComponent(currentBootSessionToken)}`),
+      fetch('/cinemaraton_catalog.json').catch(() => null),
+    ]);
+    if (res && res.ok) {
+      const vodData = await res.json();
+      state.cartoonixCatalog = Array.isArray(vodData.cartoonix) ? vodData.cartoonix : [];
+      const cineObj = vodData.cinepub || {};
+      state.cinepubCatalog = Array.isArray(cineObj.movies) ? cineObj.movies : (Array.isArray(cineObj) ? cineObj : []);
+    }
+    if (cmRes && cmRes.ok) {
+      const cmData = await cmRes.json();
+      state.cinemaratonCatalog = Array.isArray(cmData.movies) ? cmData.movies : [];
+      state.cinemaratonCategories = Array.isArray(cmData.categories) ? cmData.categories : ['Toate Filmele'];
+    }
+    if (state.cartoonixCatalog.length || state.cinepubCatalog.length || state.cinemaratonCatalog.length) {
       state.vodLoaded = true;
     }
   } catch (e) {
@@ -3248,13 +3364,9 @@ async function loadAndRenderVod() {
 }
 
 function renderVodUI() {
-  if (state.activeVodPlatform === 'cartoonix') {
-    dom.tabVodCartoonix.classList.add('active');
-    dom.tabVodCinepub.classList.remove('active');
-  } else {
-    dom.tabVodCinepub.classList.add('active');
-    dom.tabVodCartoonix.classList.remove('active');
-  }
+  if (dom.tabVodCartoonix) dom.tabVodCartoonix.classList.toggle('active', state.activeVodPlatform === 'cartoonix');
+  if (dom.tabVodCinepub) dom.tabVodCinepub.classList.toggle('active', state.activeVodPlatform === 'cinepub');
+  if (dom.tabVodCinemaraton) dom.tabVodCinemaraton.classList.toggle('active', state.activeVodPlatform === 'cinemaraton');
 
   renderVodContinueWatching();
   buildVodCategories();
@@ -3279,15 +3391,23 @@ function renderVodContinueWatching() {
     const card = document.createElement('div');
     card.className = 'vod-continue-card';
     card.innerHTML = `
-      <div style="font-size:11px;color:#00e5ff;font-weight:700;">${it.catalog || 'VOD'}${it.episodeNumber ? ` • Ep. ${it.episodeNumber}` : ''}</div>
+      <div style="font-size:11px;color:#00e5ff;font-weight:700;">${it.catalog || 'VOD'}${it.episodeNumber ? ` • Part/Ep. ${it.episodeNumber}` : ''}</div>
       <div style="font-size:13px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${it.title}</div>
       <div style="font-size:11px;color:#94a3b8;margin-top:2px;">${it.subtitle || ''}${min || secRem ? ` • ${String(min).padStart(2, '0')}:${String(secRem).padStart(2, '0')}` : ''}</div>
       <div class="vod-continue-bar"><div style="width:${pct}%"></div></div>
     `;
     card.onclick = () => {
-      if ((it.catalog || '').toUpperCase() === 'CINEPUB') {
+      const catUpper = (it.catalog || '').toUpperCase();
+      if (catUpper === 'CINEPUB') {
         const mv = (state.cinepubCatalog || []).find((m) => m.title === it.title || m.yt_id === it.id);
         if (mv) playCinepubMovie(mv);
+      } else if (catUpper === 'CINEMARATON') {
+        const cm = (state.cinemaratonCatalog || []).find((m) => m.title === it.title || m.id === it.id);
+        if (cm) {
+          const vids = cm.videos || [];
+          const vid = vids[Math.max(0, (it.episodeNumber || 1) - 1)] || vids[0];
+          if (vid) playCinemaratonMovie(cm, vid, Math.max(1, Number(it.episodeNumber || 1)), it.positionMs || 0, false);
+        }
       } else {
         const sh = (state.cartoonixCatalog || []).find((s) => s.title === it.title || String(s.id) === String(it.id));
         if (sh && sh.episodes && sh.episodes.length) {
@@ -3304,6 +3424,13 @@ function buildVodCategories() {
   let categories = ['Toate'];
   if (state.activeVodPlatform === 'cartoonix') {
     categories = ['Toate', 'Cartoon Network', 'Jetix', 'Minimax', 'Boomerang'];
+  } else if (state.activeVodPlatform === 'cinemaraton') {
+    categories = (state.cinemaratonCategories && state.cinemaratonCategories.length)
+      ? state.cinemaratonCategories
+      : ['Toate Filmele', 'Filme Iubite', 'Comedie', 'Dramă', 'Acțiune', 'Aventură', 'Romantic'];
+    if (!categories.some(c => c.toLowerCase() === (state.currentVodCategory || '').toLowerCase())) {
+      state.currentVodCategory = categories[0];
+    }
   } else {
     categories = ['Toate', 'Lungmetraje', 'Scurtmetraje', 'Documentare', 'Animație', 'UNATC', 'UBB', 'Experimentale'];
   }
@@ -3359,6 +3486,43 @@ function renderVodGrid() {
         </div>
       `;
       card.addEventListener('click', () => openCartoonixDetails(show));
+      dom.vodGridContainer.appendChild(card);
+    });
+  } else if (state.activeVodPlatform === 'cinemaraton') {
+    let list = state.cinemaratonCatalog || [];
+    if (cat !== 'toate filmele' && cat !== 'toate') {
+      list = list.filter(m => m.categories && m.categories.some(c => c.toLowerCase() === cat));
+    }
+    if (query) {
+      list = list.filter(m =>
+        (m.title && m.title.toLowerCase().includes(query)) ||
+        (m.synopsis && m.synopsis.toLowerCase().includes(query)) ||
+        (m.director && m.director.toLowerCase().includes(query)) ||
+        (m.actors && m.actors.toLowerCase().includes(query)) ||
+        (m.year && m.year.includes(query))
+      );
+    }
+
+    if (list.length === 0) {
+      dom.vodGridContainer.innerHTML = `<div class="vod-empty" style="padding: 40px; text-align: center; color: #94a3b8; font-size: 15px;">🔍 Niciun film Cinemaraton Play găsit</div>`;
+      return;
+    }
+
+    list.forEach(movie => {
+      const card = document.createElement('div');
+      card.className = 'vod-card';
+      const poster = movie.poster || 'logos/cinemaratonplay.png';
+      card.innerHTML = `
+        <div class="vod-card-thumb-wrap">
+          <img class="vod-card-thumb" data-vod-type="cinemaraton" src="${poster}" alt="${movie.title}" loading="lazy">
+          <span class="vod-card-badge" style="color: #C4B5FD;">${movie.genre || 'Cinemaraton'}</span>
+        </div>
+        <div class="vod-card-info">
+          <div class="vod-card-title">${movie.title}</div>
+          <div class="vod-card-sub">${movie.year || ''} • ${movie.duration || 'Online'}</div>
+        </div>
+      `;
+      card.addEventListener('click', () => openCinemaratonDetails(movie));
       dom.vodGridContainer.appendChild(card);
     });
   } else {
@@ -3472,6 +3636,197 @@ function openCinepubDetails(movie) {
   }
 
   dom.vodModal.classList.remove('hidden');
+}
+
+function openCinemaratonDetails(movie) {
+  dom.vodModalTitle.textContent = movie.title;
+  const poster = movie.poster || 'logos/cinemaratonplay.png';
+  const vids = movie.videos || [];
+  const hasParts = vids.length > 1;
+
+  let partsHtml = '';
+  if (hasParts) {
+    vids.forEach((v, idx) => {
+      partsHtml += `
+        <button class="vod-ep-btn" data-part-idx="${idx}">
+          <span class="vod-ep-num">P${idx + 1}</span>
+          <span class="vod-ep-title">${v.title || ('Partea ' + (idx + 1))}</span>
+        </button>
+      `;
+    });
+  }
+
+  dom.vodModalBody.innerHTML = `
+    <div class="vod-detail-hero">
+      <img src="${poster}" data-vod-type="cinemaraton" class="vod-detail-poster" alt="${movie.title}">
+      <div class="vod-detail-meta">
+        <h4 class="vod-detail-title">${movie.title}</h4>
+        <div class="vod-detail-badges">
+          <span class="vod-meta-badge" style="color: #C4B5FD;">Cinemaraton Play</span>
+          ${movie.genre ? `<span class="vod-meta-badge">${movie.genre}</span>` : ''}
+          ${movie.year ? `<span class="vod-meta-badge">${movie.year}</span>` : ''}
+          ${movie.duration ? `<span class="vod-meta-badge">${movie.duration}</span>` : ''}
+          ${movie.rating ? `<span class="vod-meta-badge">${movie.rating}</span>` : ''}
+        </div>
+        <p class="vod-detail-synopsis">${movie.synopsis || 'Film clasic românesc din colecția Cinemaraton Play.'}</p>
+        ${movie.director ? `<p class="vod-detail-synopsis" style="margin-top: 4px;"><strong>Regie:</strong> ${movie.director}</p>` : ''}
+        ${movie.actors ? `<p class="vod-detail-synopsis" style="margin-top: 2px;"><strong>Cu:</strong> ${movie.actors}</p>` : ''}
+        <div>
+          <button id="btn-watch-cm-now" class="vod-btn-play-movie">${hasParts ? '▶ Redă Partea 1' : '▶ Vizionează Filmul Acum'}</button>
+          ${(movie.trailer_url || movie.trailer_uuid) ? `<button id="btn-watch-cm-trailer" class="vod-btn-trailer-movie">🎬 Vezi Trailer</button>` : ''}
+        </div>
+      </div>
+    </div>
+    ${hasParts ? `<div class="vod-episodes-heading">Părți Disponibile (${vids.length}):</div><div class="vod-episodes-grid">${partsHtml}</div>` : ''}
+  `;
+
+  const watchBtn = dom.vodModalBody.querySelector('#btn-watch-cm-now');
+  if (watchBtn && vids.length) {
+    watchBtn.addEventListener('click', () => {
+      playCinemaratonMovie(movie, vids[0], 1, 0, false);
+    });
+  }
+  const trailerBtn = dom.vodModalBody.querySelector('#btn-watch-cm-trailer');
+  if (trailerBtn) {
+    trailerBtn.addEventListener('click', () => {
+      playCinemaratonMovie(movie, null, 1, 0, true);
+    });
+  }
+  dom.vodModalBody.querySelectorAll('.vod-ep-btn[data-part-idx]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = parseInt(btn.dataset.partIdx, 10);
+      if (vids[idx]) playCinemaratonMovie(movie, vids[idx], idx + 1, 0, false);
+    });
+  });
+
+  dom.vodModal.classList.remove('hidden');
+}
+
+async function playCinemaratonMovie(movie, videoObj, partNumber = 1, resumeMs = 0, isTrailer = false) {
+  const canPlay = await notifyPlaybackStarted();
+  if (!canPlay) return;
+
+  dom.spinner.classList.remove('hidden');
+  let streamUrl = '';
+  try {
+    if (isTrailer && movie.trailer_url) {
+      streamUrl = movie.trailer_url;
+    } else {
+      const targetUuid = isTrailer ? movie.trailer_uuid : (videoObj && videoObj.uuid);
+      if (!targetUuid) throw new Error('Video indisponibil');
+      const res = await fetch(`/api/vod/cinemaraton-playback?uuid=${encodeURIComponent(targetUuid)}&st=${encodeURIComponent(currentBootSessionToken)}`);
+      const data = await res.json();
+      if (!res.ok || !data.stream_url) {
+        throw new Error(data.error || 'Flux indisponibil');
+      }
+      streamUrl = data.stream_url;
+    }
+  } catch (err) {
+    dom.spinner.classList.add('hidden');
+    alert(err.message || 'Eroare la pornirea filmului Cinemaraton Play');
+    return;
+  }
+
+  state.currentVodShow = null;
+  state.currentVodEpisode = null;
+  state.currentVodMovie = movie;
+  state.isVodPlaying = true;
+
+  if (dom.youtubePlayer) {
+    dom.youtubePlayer.src = '';
+    dom.youtubePlayer.classList.add('hidden');
+  }
+  dom.video.classList.remove('hidden');
+
+  await destroyActivePlayers();
+  clearInterval(vodProgressTimer);
+
+  if (!isTrailer && !resumeMs) {
+    const saved = getVodProgressList().find(
+      (x) => x.catalog === 'CINEMARATON' && x.title === movie.title && Number(x.episodeNumber || 1) === partNumber
+    );
+    if (saved && saved.positionMs > 5000) resumeMs = saved.positionMs;
+  }
+
+  if (streamUrl.includes('.m3u8') && typeof Hls !== 'undefined' && Hls.isSupported()) {
+    const hls = new Hls({ enableWorker: true, autoStartLoad: true, maxBufferLength: 30 });
+    state.hls = hls;
+    hls.loadSource(streamUrl);
+    hls.attachMedia(dom.video);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      if (resumeMs > 5000 && dom.video.duration && resumeMs / 1000 < dom.video.duration - 10) {
+        dom.video.currentTime = resumeMs / 1000;
+      }
+      dom.spinner.classList.add('hidden');
+      dom.video.play().catch(() => {});
+    });
+    hls.on(Hls.Events.ERROR, (_, data) => {
+      if (data && data.fatal) {
+        dom.spinner.classList.add('hidden');
+      }
+    });
+  } else {
+    dom.video.src = streamUrl;
+    dom.video.onloadedmetadata = () => {
+      if (resumeMs > 5000 && dom.video.duration && resumeMs / 1000 < dom.video.duration - 10) {
+        dom.video.currentTime = resumeMs / 1000;
+      }
+      dom.spinner.classList.add('hidden');
+    };
+    dom.video.play().catch(() => {});
+  }
+
+  if (!isTrailer) {
+    const persistCm = () => {
+      if (!state.isVodPlaying || !state.currentVodMovie) return;
+      saveVodProgressLocalAndCloud({
+        id: String(movie.id || movie.title),
+        title: movie.title,
+        subtitle: (videoObj && videoObj.title) || `${movie.duration || ''} • ${movie.year || ''}`,
+        videoUrl: streamUrl,
+        posterUrl: movie.poster || '',
+        catalog: 'CINEMARATON',
+        channel: 'Cinemaraton Play',
+        episodeNumber: partNumber,
+        positionMs: Math.round((dom.video.currentTime || 0) * 1000),
+        durationMs: Math.round((dom.video.duration || 0) * 1000),
+        timestamp: Date.now(),
+      });
+    };
+    persistCm();
+    vodProgressTimer = setInterval(persistCm, 10000);
+  }
+
+  const labelTitle = isTrailer ? `${movie.title} (Trailer)` : ((movie.videos && movie.videos.length > 1 && videoObj) ? `${movie.title} • ${videoObj.title}` : movie.title);
+  if (dom.mainContent) dom.mainContent.classList.add('vod-playing');
+  if (dom.playerSection) dom.playerSection.classList.remove('hidden');
+  if (dom.vodTheatreBar) {
+    dom.vodTheatreBar.classList.remove('hidden');
+    dom.vodTheatreBadge.textContent = 'CINEMARATON';
+    dom.vodTheatreBadge.className = 'vod-theatre-badge badge-cinemaraton';
+    dom.vodTheatreTitle.textContent = labelTitle;
+    dom.btnVodPrevEp.classList.add('hidden');
+    dom.btnVodNextEp.classList.add('hidden');
+  }
+
+  if (dom.vodNowWatchingBar) {
+    dom.vodNowWatchingBar.classList.remove('hidden');
+    dom.nowWatchingTitle.textContent = labelTitle;
+  }
+
+  dom.osdName.textContent = movie.title;
+  dom.osdGroup.textContent = `Cinemaraton Play • ${movie.year || ''}`;
+  showOsd({
+    name: movie.title,
+    group: `Cinemaraton Play • ${movie.year || ''}`,
+    resolution: 'FHD',
+    logo: 'logos/cinemaratonplay.png'
+  });
+
+  closeVodModal();
+  if (dom.playerSection) {
+    dom.playerSection.scrollIntoView({ behavior: 'smooth' });
+  }
 }
 
 function closeVodModal() {

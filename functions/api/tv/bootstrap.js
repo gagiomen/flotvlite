@@ -1,13 +1,16 @@
 import {
   DAY_MS,
   PLANS,
+  buildHwCookieHeader,
   computeAccountStatus,
   createOrGetDeviceAccount,
   ensureDeviceSlotForAccount,
   extractBearerOrParamToken,
+  extractHardwareInfo,
   handleOptions,
   jsonResponse,
   signAccountSessionToken,
+  upsertHardwareLock,
   verifySessionToken,
 } from "../_shared.js";
 import { buildPublicAccountObj } from "../auth/register.js";
@@ -28,6 +31,7 @@ export async function onRequestPost(context) {
     const deviceLabel = String(body.device_label || "Philips Android TV").trim().slice(0, 80);
     const clientType = String(body.client_type || "").trim().toLowerCase();
     const incomingToken = extractBearerOrParamToken(request) || String(body.session_token || "").trim();
+    const hwInfo = await extractHardwareInfo(request, body);
 
     if (deviceId.length < 8) {
       return jsonResponse({ error: "device_id invalid" }, 400);
@@ -71,7 +75,7 @@ export async function onRequestPost(context) {
     }
 
     if (!acc) {
-      const created = await createOrGetDeviceAccount(env.DB, deviceId, deviceLabel, clientType);
+      const created = await createOrGetDeviceAccount(env.DB, deviceId, deviceLabel, clientType, hwInfo);
       acc = created.account;
       dev = created.device;
     } else if (!dev) {
@@ -96,16 +100,28 @@ export async function onRequestPost(context) {
             manage_token: manageToken,
             channels: [],
           },
-          409
+          409,
+          buildHwCookieHeader(hwInfo.hardwareFp)
         );
       }
       dev = slot.device;
+      await upsertHardwareLock(env.DB, acc.id, deviceId, clientType || "tv", hwInfo);
     } else {
       await env.DB
         .prepare("UPDATE account_devices SET device_label = ?, last_seen_at = ? WHERE id = ?")
         .bind(deviceLabel, now, dev.id)
         .run();
       await env.DB.prepare("UPDATE accounts SET last_seen_at = ? WHERE id = ?").bind(now, acc.id).run();
+      await upsertHardwareLock(env.DB, acc.id, deviceId, clientType || dev.client_type || "tv", hwInfo);
+    }
+
+    if (!dev) {
+      return jsonResponse({
+        licensed: false,
+        locked: true,
+        error: "Dispozitivul nu a putut fi asociat contului.",
+        channels: [],
+      }, 403, buildHwCookieHeader(hwInfo.hardwareFp));
     }
 
     const st = computeAccountStatus(acc, now);
@@ -122,7 +138,7 @@ export async function onRequestPost(context) {
         price_eur: PLANS.family.priceEur,
         plans: PLANS,
         channels: [],
-      });
+      }, 200, buildHwCookieHeader(hwInfo.hardwareFp));
     }
 
     const row = await env.DB.prepare("SELECT payload_json, version FROM stream_catalog WHERE id = 'main'").first();
@@ -171,7 +187,7 @@ export async function onRequestPost(context) {
       favorites,
       vod_progress: vodProgress,
       channels,
-    });
+    }, 200, buildHwCookieHeader(hwInfo.hardwareFp));
   } catch (err) {
     return jsonResponse({ error: err.message || "Bootstrap error" }, 400);
   }

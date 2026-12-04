@@ -2,9 +2,11 @@ import {
   computeAccountStatus,
   createOrGetDeviceAccount,
   extractBearerOrParamToken,
+  extractHardwareInfo,
   handleOptions,
   jsonResponse,
   startTrialIfPending,
+  upsertHardwareLock,
   verifySessionToken,
 } from "../_shared.js";
 import { buildPublicAccountObj } from "../auth/register.js";
@@ -21,6 +23,7 @@ export async function onRequestPost(context) {
     const body = await request.json().catch(() => ({}));
     const token = extractBearerOrParamToken(request) || String(body.session_token || "").trim();
     const deviceId = String(body.device_id || "").trim();
+    const hwInfo = await extractHardwareInfo(request, body);
     const secret = env.SESSION_SECRET || env.ADMIN_SECRET || "";
     const now = Date.now();
     const origin = new URL(request.url).origin;
@@ -32,18 +35,20 @@ export async function onRequestPost(context) {
         acc = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(verified.accountId).first();
         if (acc && verified.deviceId && verified.sessionJti) {
           const dev = await env.DB
-            .prepare("SELECT session_jti FROM account_devices WHERE account_id = ? AND device_id = ?")
+            .prepare("SELECT session_jti, client_type FROM account_devices WHERE account_id = ? AND device_id = ?")
             .bind(acc.id, verified.deviceId)
             .first();
           if (!dev || dev.session_jti !== verified.sessionJti) {
             return jsonResponse({ ok: false, playable: false, revoked: true, error: "Dispozitiv deconectat" }, 403);
           }
+          await upsertHardwareLock(env.DB, acc.id, verified.deviceId, dev.client_type || "web", hwInfo);
         }
       }
     }
 
     if (!acc && deviceId.length >= 8) {
-      const created = await createOrGetDeviceAccount(env.DB, deviceId);
+      const ctype = deviceId.startsWith("WEB-") ? "web" : deviceId.startsWith("MOB-") ? "mobile" : "tv";
+      const created = await createOrGetDeviceAccount(env.DB, deviceId, "Dispozitiv", ctype, hwInfo);
       acc = created.account;
     }
 

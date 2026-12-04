@@ -3,6 +3,8 @@ import {
   TRIAL_HOURS,
   computeAccountStatus,
   createOrGetDeviceAccount,
+  extractHardwareInfo,
+  findLockedAccountForHardware,
   handleOptions,
   hashPin,
   isValidIdentifier,
@@ -12,6 +14,7 @@ import {
   normalizeIdentifier,
   randomId,
   signAccountSessionToken,
+  upsertHardwareLock,
 } from "../_shared.js";
 
 export async function onRequestOptions() {
@@ -77,37 +80,7 @@ export async function onRequestPost(context) {
     const pinHash = await hashPin(pin);
     const origin = new URL(request.url).origin;
     const secret = env.SESSION_SECRET || env.ADMIN_SECRET || "";
-
-    // Optionally claim the current guest device account if it has no email/PIN yet
-    if (migrateCurrent) {
-      const existingDev = await env.DB.prepare("SELECT * FROM account_devices WHERE device_id = ?").bind(deviceId).first();
-      if (existingDev) {
-        const guestAcc = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(existingDev.account_id).first();
-        if (guestAcc && !guestAcc.identifier) {
-          await env.DB
-            .prepare("UPDATE accounts SET identifier = ?, pin_hash = ?, updated_at = ? WHERE id = ?")
-            .bind(identifier, pinHash, now, guestAcc.id)
-            .run();
-          const updatedAcc = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(guestAcc.id).first();
-          const token = await signAccountSessionToken(secret, {
-            accountId: updatedAcc.id,
-            deviceId: existingDev.device_id,
-            sessionJti: existingDev.session_jti,
-            expiresAt: now + 30 * 86400000,
-          });
-          return jsonResponse({
-            ok: true,
-            session_token: token,
-            account: buildPublicAccountObj(updatedAcc, origin, now),
-          });
-        }
-      }
-    }
-
-    const accId = randomId("acc");
-    const devRowId = randomId("dev");
-    const accCode = await nextAccountCode(env.DB);
-    const jti = randomId("jti");
+    const hwInfo = await extractHardwareInfo(request, body);
     const ctype = ["web", "tv", "mobile"].includes(clientType)
       ? clientType
       : deviceId.startsWith("WEB-")
@@ -116,11 +89,60 @@ export async function onRequestPost(context) {
       ? "mobile"
       : "tv";
 
+    // Optionally claim the current guest device account if it has no email/PIN yet
+    if (migrateCurrent) {
+      let existingDev = await env.DB.prepare("SELECT * FROM account_devices WHERE device_id = ?").bind(deviceId).first();
+      let guestAcc = existingDev
+        ? await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(existingDev.account_id).first()
+        : null;
+      if (!guestAcc) {
+        const locked = await findLockedAccountForHardware(env.DB, hwInfo);
+        if (locked && locked.account) {
+          guestAcc = locked.account;
+        }
+      }
+      if (guestAcc && !guestAcc.identifier) {
+        await env.DB
+          .prepare("UPDATE accounts SET identifier = ?, pin_hash = ?, updated_at = ? WHERE id = ?")
+          .bind(identifier, pinHash, now, guestAcc.id)
+          .run();
+        await upsertHardwareLock(env.DB, guestAcc.id, deviceId, ctype, hwInfo);
+        const updatedAcc = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(guestAcc.id).first();
+        const devJti = existingDev ? existingDev.session_jti : randomId("jti");
+        const devIdForToken = existingDev ? existingDev.device_id : deviceId;
+        const token = await signAccountSessionToken(secret, {
+          accountId: updatedAcc.id,
+          deviceId: devIdForToken,
+          sessionJti: devJti,
+          expiresAt: now + 30 * 86400000,
+        });
+        return jsonResponse({
+          ok: true,
+          session_token: token,
+          account: buildPublicAccountObj(updatedAcc, origin, now),
+        });
+      }
+    }
+
+    // Prevent minting a fresh 48h trial by registering another email on a hardware/MAC that already used its trial
+    const lockedHw = await findLockedAccountForHardware(env.DB, hwInfo);
+    const hwAlreadyTrialed = Boolean(
+      lockedHw && lockedHw.account && (lockedHw.account.trial_started_at || lockedHw.account.status === "expired" || lockedHw.account.status === "banned")
+    );
+    const initStatus = hwAlreadyTrialed ? "expired" : "trial_pending";
+    const initTrialStarted = hwAlreadyTrialed ? (lockedHw.account.trial_started_at || now) : null;
+    const initExpires = hwAlreadyTrialed ? (lockedHw.account.expires_at || (now - 1)) : null;
+
+    const accId = randomId("acc");
+    const devRowId = randomId("dev");
+    const accCode = await nextAccountCode(env.DB);
+    const jti = randomId("jti");
+
     await env.DB
       .prepare(
-        "INSERT INTO accounts (id, account_code, identifier, pin_hash, plan, max_devices, status, trial_started_at, expires_at, last_seen_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'trial', 3, 'trial_pending', NULL, NULL, ?, ?, ?)"
+        "INSERT INTO accounts (id, account_code, identifier, pin_hash, plan, max_devices, status, trial_started_at, expires_at, last_seen_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'trial', 3, ?, ?, ?, ?, ?, ?)"
       )
-      .bind(accId, accCode, identifier, pinHash, now, now, now)
+      .bind(accId, accCode, identifier, pinHash, initStatus, initTrialStarted, initExpires, now, now, now)
       .run();
 
     // Move device_id onto the new account
@@ -136,6 +158,8 @@ export async function onRequestPost(context) {
       .prepare("INSERT OR IGNORE INTO cloud_sync (account_id, favorites_json, vod_progress_json, updated_at) VALUES (?, '[]', '[]', ?)")
       .bind(accId, now)
       .run();
+
+    await upsertHardwareLock(env.DB, accId, deviceId, ctype, hwInfo);
 
     const acc = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(accId).first();
     const token = await signAccountSessionToken(secret, {

@@ -80,10 +80,10 @@ export function corsHeaders(extra = {}) {
   };
 }
 
-export function jsonResponse(data, status = 200) {
+export function jsonResponse(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: corsHeaders({ "Content-Type": "application/json; charset=utf-8" }),
+    headers: corsHeaders({ "Content-Type": "application/json; charset=utf-8", ...extraHeaders }),
   });
 }
 
@@ -270,20 +270,164 @@ export async function startTrialIfPending(db, account, now = Date.now()) {
   return await db.prepare("SELECT * FROM accounts WHERE id = ?").bind(account.id).first();
 }
 
-export async function createOrGetDeviceAccount(db, deviceId, deviceLabel = "Android TV", clientType = "tv") {
+let _lockTablesReady = false;
+
+export async function ensureLockTables(db) {
+  if (_lockTablesReady || !db) return;
+  try {
+    await db.prepare(
+      "CREATE TABLE IF NOT EXISTS device_hardware_locks (hardware_fp TEXT PRIMARY KEY, account_id TEXT NOT NULL, device_id TEXT NOT NULL, mac_address TEXT, last_ip_hash TEXT, client_type TEXT NOT NULL DEFAULT 'web', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"
+    ).run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_hwlock_mac ON device_hardware_locks(mac_address)").run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_hwlock_account ON device_hardware_locks(account_id)").run();
+    await db.prepare(
+      "CREATE TABLE IF NOT EXISTS ip_trial_locks (ip_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL, client_type TEXT NOT NULL DEFAULT 'web', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"
+    ).run();
+    _lockTablesReady = true;
+  } catch (e) {
+    // Best-effort; ignore if concurrent DDL
+  }
+}
+
+export function normalizeMacAddress(raw) {
+  const s = String(raw || "").trim().toUpperCase().replace(/[^0-9A-F]/g, "");
+  if (s.length !== 12) return "";
+  if (s === "020000000000" || s === "000000000000" || s === "FFFFFFFFFFFF") return "";
+  return s.match(/.{2}/g).join(":");
+}
+
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(text || "")));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function readCookieValue(request, name) {
+  const raw = request.headers.get("Cookie") || "";
+  if (!raw) return "";
+  for (const part of raw.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    if (part.slice(0, idx).trim() === name) {
+      try {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      } catch {
+        return part.slice(idx + 1).trim();
+      }
+    }
+  }
+  return "";
+}
+
+export function buildHwCookieHeader(hwFp) {
+  if (!hwFp) return {};
+  return {
+    "Set-Cookie": `flolite_hw=${encodeURIComponent(hwFp)}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax; Secure`,
+  };
+}
+
+export async function extractHardwareInfo(request, body = {}) {
+  const macAddress = normalizeMacAddress(body.hardware_mac || body.mac_address || request.headers.get("X-Device-Mac") || "");
+  const bodyFp = String(body.hardware_fp || request.headers.get("X-Device-Fp") || "").trim().slice(0, 128);
+  const cookieFp = readCookieValue(request, "flolite_hw").trim().slice(0, 128);
+  const rawIp = (request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For") || "").split(",")[0].trim();
+  const ipHash = rawIp ? (await sha256Hex("flolite-ip:" + rawIp)).slice(0, 32) : "";
+
+  let hardwareFp = "";
+  if (macAddress) {
+    hardwareFp = "MAC-" + macAddress.replace(/:/g, "");
+  } else if (bodyFp && bodyFp.length >= 10) {
+    hardwareFp = bodyFp;
+  } else if (cookieFp && cookieFp.length >= 10) {
+    hardwareFp = cookieFp;
+  }
+
+  return { macAddress, hardwareFp, ipHash };
+}
+
+export async function findLockedAccountForHardware(db, hwInfo = {}) {
+  if (!db) return null;
+  await ensureLockTables(db);
+  const { hardwareFp, macAddress, ipHash } = hwInfo;
+  let lock = null;
+  if (hardwareFp) {
+    lock = await db.prepare("SELECT * FROM device_hardware_locks WHERE hardware_fp = ?").bind(hardwareFp).first();
+  }
+  if (!lock && macAddress) {
+    lock = await db.prepare("SELECT * FROM device_hardware_locks WHERE mac_address = ?").bind(macAddress).first();
+  }
+  if (lock && lock.account_id) {
+    const acc = await db.prepare("SELECT * FROM accounts WHERE id = ?").bind(lock.account_id).first();
+    if (acc) return { account: acc, lock };
+  }
+  if (!hardwareFp && ipHash) {
+    const ipLock = await db.prepare("SELECT * FROM ip_trial_locks WHERE ip_hash = ?").bind(ipHash).first();
+    if (ipLock && ipLock.account_id) {
+      const acc = await db.prepare("SELECT * FROM accounts WHERE id = ?").bind(ipLock.account_id).first();
+      if (acc) return { account: acc, lock: null };
+    }
+  }
+  return null;
+}
+
+export async function upsertHardwareLock(db, accountId, deviceId, clientType, hwInfo = {}) {
+  if (!db || !accountId) return;
+  await ensureLockTables(db);
+  const now = Date.now();
+  const fp = hwInfo.hardwareFp || "";
+  const mac = hwInfo.macAddress || null;
+  const ipHash = hwInfo.ipHash || null;
+  if (fp) {
+    await db
+      .prepare(
+        "INSERT INTO device_hardware_locks (hardware_fp, account_id, device_id, mac_address, last_ip_hash, client_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(hardware_fp) DO UPDATE SET device_id = excluded.device_id, mac_address = COALESCE(excluded.mac_address, device_hardware_locks.mac_address), last_ip_hash = COALESCE(excluded.last_ip_hash, device_hardware_locks.last_ip_hash), updated_at = excluded.updated_at"
+      )
+      .bind(fp, accountId, deviceId, mac, ipHash, clientType || "web", now, now)
+      .run();
+  }
+  if (ipHash && clientType === "web") {
+    await db
+      .prepare(
+        "INSERT INTO ip_trial_locks (ip_hash, account_id, client_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(ip_hash) DO UPDATE SET updated_at = excluded.updated_at"
+      )
+      .bind(ipHash, accountId, clientType, now, now)
+      .run();
+  }
+}
+
+export async function createOrGetDeviceAccount(db, deviceId, deviceLabel = "Android TV", clientType = "tv", hwInfo = {}) {
   const cleanId = String(deviceId || "").trim().slice(0, 128);
   if (cleanId.length < 8) {
     throw new Error("device_id invalid");
   }
+  await ensureLockTables(db);
   const now = Date.now();
+  const label = String(deviceLabel || "Dispozitiv").trim().slice(0, 80);
+  const ctype = ["web", "tv", "mobile"].includes(clientType) ? clientType : cleanId.startsWith("WEB-") ? "web" : cleanId.startsWith("MOB-") ? "mobile" : "tv";
+
   const existingDev = await db.prepare("SELECT * FROM account_devices WHERE device_id = ?").bind(cleanId).first();
   if (existingDev) {
     const acc = await db.prepare("SELECT * FROM accounts WHERE id = ?").bind(existingDev.account_id).first();
     if (acc) {
       await db.prepare("UPDATE account_devices SET last_seen_at = ? WHERE id = ?").bind(now, existingDev.id).run();
       await db.prepare("UPDATE accounts SET last_seen_at = ? WHERE id = ?").bind(now, acc.id).run();
+      await upsertHardwareLock(db, acc.id, cleanId, ctype, hwInfo);
       return { account: acc, device: existingDev, isNew: false };
     }
+  }
+
+  // Check if this physical device (MAC / deterministic hardware fingerprint) already used a trial/account!
+  const locked = await findLockedAccountForHardware(db, hwInfo);
+  if (locked && locked.account) {
+    const acc = locked.account;
+    const oldDevId = locked.lock && locked.lock.device_id ? locked.lock.device_id : "";
+    if (oldDevId && oldDevId !== cleanId) {
+      // Replace the old guest/device slot from the same physical hardware so it does not consume an extra slot
+      await db.prepare("DELETE FROM account_devices WHERE account_id = ? AND device_id = ?").bind(acc.id, oldDevId).run();
+    }
+    const slot = await ensureDeviceSlotForAccount(db, acc, cleanId, label, ctype);
+    await upsertHardwareLock(db, acc.id, cleanId, ctype, hwInfo);
+    const dev = slot && slot.device ? slot.device : await db.prepare("SELECT * FROM account_devices WHERE device_id = ?").bind(cleanId).first();
+    return { account: acc, device: dev, isNew: false };
   }
 
   // Create a fresh guest/auto-provisioned 48h trial_pending account (trial clock starts only on first Play!)
@@ -297,9 +441,6 @@ export async function createOrGetDeviceAccount(db, deviceId, deviceLabel = "Andr
     if (!dup) break;
     pairCode = generateShortCode("FL-");
   }
-
-  const label = String(deviceLabel || "Dispozitiv").trim().slice(0, 80);
-  const ctype = ["web", "tv", "mobile"].includes(clientType) ? clientType : cleanId.startsWith("WEB-") ? "web" : cleanId.startsWith("MOB-") ? "mobile" : "tv";
 
   await db
     .prepare(
@@ -319,6 +460,8 @@ export async function createOrGetDeviceAccount(db, deviceId, deviceLabel = "Andr
     .prepare("INSERT OR IGNORE INTO cloud_sync (account_id, favorites_json, vod_progress_json, updated_at) VALUES (?, '[]', '[]', ?)")
     .bind(accId, now)
     .run();
+
+  await upsertHardwareLock(db, accId, cleanId, ctype, hwInfo);
 
   const acc = await db.prepare("SELECT * FROM accounts WHERE id = ?").bind(accId).first();
   const dev = await db.prepare("SELECT * FROM account_devices WHERE id = ?").bind(devRowId).first();

@@ -1617,6 +1617,30 @@ body {
   border: 1px solid rgba(245, 158, 11, 0.4);
 }
 
+.vod-theatre-badge.badge-cinemaraton {
+  background: rgba(124, 58, 237, 0.25);
+  color: #C4B5FD;
+  border: 1px solid rgba(139, 92, 246, 0.5);
+}
+
+.vod-btn-trailer-movie {
+  margin-top: 10px;
+  margin-left: 8px;
+  padding: 11px 18px;
+  border-radius: 10px;
+  border: 1px solid rgba(167, 139, 250, 0.45);
+  background: rgba(124, 58, 237, 0.2);
+  color: #E9D5FF;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.vod-btn-trailer-movie:hover {
+  background: rgba(124, 58, 237, 0.4);
+}
+
 .vod-theatre-title {
   color: #F8FAFC;
   font-size: 14.5px;
@@ -1750,6 +1774,7 @@ body {
 
 .vod-platform-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
 }
 
@@ -1775,6 +1800,12 @@ body {
   background: linear-gradient(135deg, rgba(0, 229, 255, 0.2), rgba(99, 102, 241, 0.25));
   border-color: #00E5FF;
   box-shadow: 0 0 16px rgba(0, 229, 255, 0.25);
+}
+
+.vod-tab[data-platform="cinemaraton"].active {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.35), rgba(37, 99, 235, 0.28));
+  border-color: #A78BFA;
+  box-shadow: 0 0 16px rgba(139, 92, 246, 0.35);
 }
 
 .vod-tab-logo {

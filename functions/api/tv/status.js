@@ -3,6 +3,7 @@ import {
   computeAccountStatus,
   createOrGetDeviceAccount,
   extractBearerOrParamToken,
+  extractHardwareInfo,
   handleOptions,
   jsonResponse,
   verifySessionToken,
@@ -55,7 +56,11 @@ export async function onRequestGet(context) {
 
   if (!acc) {
     if (deviceId.length < 8) return jsonResponse({ error: "device_id sau session_token necesar" }, 400);
-    const created = await createOrGetDeviceAccount(env.DB, deviceId);
+    const hwInfo = await extractHardwareInfo(request, {
+      hardware_mac: url.searchParams.get("mac") || "",
+      hardware_fp: url.searchParams.get("fp") || "",
+    });
+    const created = await createOrGetDeviceAccount(env.DB, deviceId, "Dispozitiv", deviceId.startsWith("WEB-") ? "web" : deviceId.startsWith("MOB-") ? "mobile" : "tv", hwInfo);
     acc = created.account;
   }
 
