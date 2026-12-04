@@ -2,811 +2,488 @@
 <html lang="ro">
 <head>
   <meta charset="UTF-8">
-  <meta name="referrer" content="no-referrer">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>Flo Lite TV 5.0 • Web &amp; Android TV</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Flo Lite TV • Portal Conturi &amp; Aplicații</title>
   <link rel="icon" type="image/png" href="/logos/acasa4k.png">
-  <link rel="stylesheet" href="/web-player.css?v=543">
+  <style>
+    :root {
+      --bg: #070b14;
+      --bg2: #0d1526;
+      --card: rgba(16, 25, 43, 0.86);
+      --border: rgba(255, 255, 255, 0.12);
+      --cyan: #00e5ff;
+      --cyan-dark: #0ea5e9;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body {
+      min-height: 100dvh;
+      background: radial-gradient(ellipse at top center, #132547 0%, var(--bg) 62%);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    a { color: inherit; text-decoration: none; }
+    .hidden { display: none !important; }
+
+    /* Header */
+    .top-bar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(7, 11, 20, 0.88);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+    }
+    .top-bar-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 800;
+      font-size: 20px;
+      letter-spacing: -0.3px;
+    }
+    .brand span.accent { color: var(--cyan); }
+    .apk-header-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn-apk-top {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 13px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 800;
+      background: linear-gradient(135deg, #00e5ff 0%, #0ea5e9 100%);
+      color: #04121f;
+      box-shadow: 0 2px 12px rgba(0, 229, 255, 0.25);
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+    .btn-apk-top:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .top-links {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .btn-ghost:hover { border-color: var(--cyan); color: var(--cyan); }
+
+    /* Container */
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    .hero-note {
+      background: rgba(0, 229, 255, 0.08);
+      border: 1px solid rgba(0, 229, 255, 0.26);
+      border-radius: 16px;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .hero-note h1 { font-size: 20px; font-weight: 800; margin-bottom: 4px; }
+    .hero-note p { font-size: 13.5px; color: #cbd5e1; max-width: 680px; }
+
+    /* Grid */
+    .portal-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .portal-grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--card);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 22px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+    }
+    .card-title {
+      font-size: 18px;
+      font-weight: 800;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-sub {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      padding: 8px 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { color: #fff; border-color: rgba(255, 255, 255, 0.25); }
+    .tab-btn.active {
+      background: rgba(0, 229, 255, 0.16);
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+
+    /* Forms & Inputs */
+    .form-group { margin-bottom: 12px; }
+    .form-group label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-bottom: 5px;
+    }
+    input.inp {
+      width: 100%;
+      background: rgba(7, 11, 20, 0.85);
+      border: 1px solid var(--border);
+      color: #fff;
+      padding: 11px 13px;
+      border-radius: 11px;
+      font-size: 14px;
+      outline: none;
+    }
+    input.inp:focus { border-color: var(--cyan); }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: none;
+      border-radius: 11px;
+      padding: 11px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.15s ease, transform 0.12s ease;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: linear-gradient(135deg, #00e5ff 0%, #0ea5e9 100%); color: #04121f; }
+    .btn-secondary { background: rgba(255, 255, 255, 0.08); color: #fff; border: 1px solid var(--border); }
+    .btn-danger { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45); padding: 6px 11px; font-size: 12px; }
+    .btn-full { width: 100%; }
+
+    /* Account Summary Box */
+    .acc-box {
+      background: rgba(7, 11, 20, 0.72);
+      border: 1px solid rgba(0, 229, 255, 0.25);
+      border-radius: 14px;
+      padding: 15px;
+      margin-bottom: 16px;
+    }
+    .acc-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .acc-code {
+      font-size: 22px;
+      font-weight: 900;
+      color: var(--cyan);
+      letter-spacing: 0.5px;
+    }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+    .badge.active { background: rgba(34, 197, 94, 0.2); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.45); }
+    .badge.trial { background: rgba(245, 158, 11, 0.2); color: #fde047; border: 1px solid rgba(245, 158, 11, 0.45); }
+    .badge.expired { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45); }
+    .acc-meta { font-size: 13px; color: #cbd5e1; display: flex; flex-direction: column; gap: 3px; }
+    .acc-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+
+    /* Banner */
+    .banner {
+      padding: 11px 14px;
+      border-radius: 11px;
+      font-size: 13px;
+      margin-bottom: 14px;
+      line-height: 1.45;
+    }
+    .banner.ok { background: rgba(34, 197, 94, 0.16); border: 1px solid rgba(34, 197, 94, 0.45); color: #bbf7d0; }
+    .banner.err { background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.45); color: #fecaca; }
+    .banner.info { background: rgba(0, 229, 255, 0.12); border: 1px solid rgba(0, 229, 255, 0.35); color: #cffafe; }
+
+    /* Devices */
+    .dev-list { display: flex; flex-direction: column; gap: 8px; }
+    .dev-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      background: rgba(7, 11, 20, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      font-size: 13px;
+    }
+
+    /* Downloads */
+    .dl-card {
+      background: rgba(7, 11, 20, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 15px;
+      margin-bottom: 12px;
+    }
+    .dl-card h3 { font-size: 15px; font-weight: 800; margin-bottom: 4px; display: flex; align-items: center; justify-content: space-between; }
+    .dl-ver { font-size: 11px; color: var(--cyan); background: rgba(0, 229, 255, 0.14); padding: 2px 8px; border-radius: 999px; }
+    .dl-card p { font-size: 12.5px; color: var(--muted); margin-bottom: 11px; }
+
+    .voucher-row { display: flex; gap: 8px; margin-top: 12px; }
+    .voucher-row input { flex: 1; }
+    .parental-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .pricing-list {
+      margin-top: 10px;
+      font-size: 13px;
+      color: #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .pricing-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border-radius: 9px;
+    }
+    @media (max-width: 560px) {
+      .apk-prefix { display: none; }
+      .top-bar { padding: 10px 12px; }
+    }
+  </style>
 </head>
-<body class="theme-dark">
-  <div class="app-layout">
-    <!-- Header -->
-    <header class="app-header">
-      <div class="header-top-row">
-        <div class="header-brand-left">
-          <div class="brand">
-            <span class="brand-logo">📺</span>
-            <span class="brand-title">FloLite</span>
-            <span id="channel-counter" class="hidden">0 Canale</span>
-          </div>
-
-          <div class="header-apk-downloads" aria-label="Descărcare aplicații Android">
-            <a href="/FloLite-TV-v5.0.apk" download="FloLite-TV-v5.0.apk" class="btn-header-nav btn-apk-dl btn-apk-header" title="Descarcă aplicația Flo Lite TV pentru Android TV / Smart TV (.apk)">
-              <span class="btn-nav-icon">📺</span>
-              <span class="btn-nav-text"><span class="apk-dl-prefix">Descarcă </span>TV APK</span>
-            </a>
-            <a href="/FloLite-Mobile-v5.0.apk" download="FloLite-Mobile-v5.0.apk" class="btn-header-nav btn-apk-dl btn-apk-header" title="Descarcă aplicația Flo Lite TV pentru Telefon Android (.apk)">
-              <span class="btn-nav-icon">📱</span>
-              <span class="btn-nav-text"><span class="apk-dl-prefix">Descarcă </span>Mobil APK</span>
-            </a>
-          </div>
-        </div>
-
-        <div class="header-admin-group">
-          <button id="btn-license-status" class="btn-header-nav btn-lic-pill" tabindex="1" title="Profil, Cont &amp; Abonament">
-            <span class="btn-nav-icon">👤</span>
-            <span id="lic-pill-badge" class="lic-plan-badge trial">Trial</span>
-            <span id="lic-pill-text" class="btn-nav-text">Cont</span>
-          </button>
-          <button id="btn-settings" class="btn-header-nav btn-nav-compact" tabindex="2" title="Setări Proxy, Redare &amp; Info">
-            <span class="btn-nav-icon">⚙️</span>
-            <span class="btn-nav-text">Setări</span>
-          </button>
+<body>
+  <header class="top-bar">
+    <div class="top-bar-inner">
+      <div class="brand-left">
+        <a href="/" class="brand">
+          <span>📺</span>
+          <span>Flo<span class="accent">Lite</span> TV</span>
+        </a>
+        <div class="apk-header-group">
+          <a href="/FloLite-TV-v5.0.apk" download="FloLite-TV-v5.0.apk" class="btn-apk-top">📺 <span class="apk-prefix">Descarcă </span>TV APK</a>
+          <a href="/FloLite-Mobile-v5.0.apk" download="FloLite-Mobile-v5.0.apk" class="btn-apk-top">📱 <span class="apk-prefix">Descarcă </span>Mobil APK</a>
         </div>
       </div>
-
-      <!-- Content Navigation Bar (Desktop: Sub-header tabs | Mobile: Fixed Bottom Bar) -->
-      <nav class="content-nav-bar" id="content-nav-bar" aria-label="Navigare Conținut">
-        <button id="btn-mode-tv" class="btn-content-nav active" tabindex="3" title="Mod Televiziune Live">
-          <span class="btn-nav-icon">📺</span>
-          <span class="btn-nav-text">TV Live</span>
-        </button>
-        <button id="btn-mode-movies" class="btn-content-nav btn-nav-glass" tabindex="4" title="Filme &amp; Seriale On-Demand">
-          <span class="btn-nav-icon">🎬</span>
-          <span class="btn-nav-text">Filme &amp; Seriale</span>
-        </button>
-        <button id="btn-mode-vod" class="btn-content-nav" tabindex="5" title="Hub-uri Video (Cartoonix, Cinepub, Cinemaraton)">
-          <span class="btn-nav-icon">🍿</span>
-          <span class="btn-nav-text">Hub-uri Video</span>
-        </button>
-        <button id="btn-mode-radio" class="btn-content-nav" tabindex="6" title="Mod Posturi Radio">
-          <span class="btn-nav-icon">📻</span>
-          <span class="btn-nav-text">Radio</span>
-        </button>
-        <button id="btn-epg-guide" class="btn-content-nav" tabindex="7" title="Ghid TV / Program EPG (G)">
-          <span class="btn-nav-icon">📅</span>
-          <span class="btn-nav-text">Ghid TV</span>
-        </button>
-      </nav>
-
-      <div class="header-search-row" id="header-search-row">
-        <div class="search-box full-width">
-          <span class="search-icon-symbol">🔍</span>
-          <input type="text" id="search-input" placeholder="Caută canal TV sau post radio... [ / ]" tabindex="8" autocomplete="off">
-          <button id="btn-clear-search" class="btn-clear-icon hidden" title="Șterge căutarea">&times;</button>
-        </div>
-      </div>
-    </header>
-
-    <!-- Main Content -->
-    <main class="main-content mode-tv" id="main-content">
-      <!-- Player Section -->
-      <section class="player-section" id="player-section">
-        <!-- VOD Theatre Header Bar (Visible ONLY in VOD Mode when video is playing) -->
-        <div id="vod-theatre-bar" class="vod-theatre-bar hidden">
-          <button id="btn-vod-back-catalog" class="btn-theatre-back" title="Înapoi la Catalogul VOD">
-            <span class="theatre-back-icon">←</span>
-            <span class="theatre-back-text">Catalog VOD</span>
-          </button>
-          <div class="vod-theatre-meta" id="vod-theatre-meta">
-            <span class="vod-theatre-badge" id="vod-theatre-badge">CARTOONIX</span>
-            <span class="vod-theatre-title" id="vod-theatre-title">Titlu Video</span>
-          </div>
-          <div class="vod-theatre-actions">
-            <button id="btn-vod-prev-ep" class="btn-theatre-action hidden" title="Episodul Anterior">⏮ Ep. Anterior</button>
-            <button id="btn-vod-next-ep" class="btn-theatre-action hidden" title="Episodul Următor">Ep. Următor ⏭</button>
-            <button id="btn-vod-close-player" class="btn-theatre-close" title="Închide Player">&times;</button>
-          </div>
-        </div>
-
-        <div class="player-wrapper" id="player-wrapper">
-          <!-- Video Player -->
-          <video id="video-player" playsinline preload="auto"></video>
-          <!-- YouTube Iframe Player (for Cinepub VOD) -->
-          <iframe id="youtube-player" class="youtube-player hidden" frameborder="0" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>
-
-          <!-- Aspect Ratio Toast Notification -->
-          <div id="aspect-toast" class="aspect-toast hidden">Raport: Adaptat (Original)</div>
-
-          <!-- Stats for Nerds (Statistici Flux Live) Overlay -->
-          <div id="stats-overlay" class="stats-overlay hidden">
-            <div class="stats-header">
-              <span class="stats-title">📊 Statistici pentru pasionați</span>
-              <button id="btn-close-stats" class="stats-close-btn" title="Închide">&times;</button>
-            </div>
-            <div class="stats-grid">
-              <div class="stat-item"><span class="stat-lbl">Canal / Categorie:</span><span class="stat-val" id="stat-channel">--</span></div>
-              <div class="stat-item"><span class="stat-lbl">Motor Redare:</span><span class="stat-val" id="stat-engine">--</span></div>
-              <div class="stat-item"><span class="stat-lbl">Rezoluție Sursă:</span><span class="stat-val" id="stat-resolution">--</span></div>
-              <div class="stat-item"><span class="stat-lbl">Dimensiune Ecran:</span><span class="stat-val" id="stat-viewport">--</span></div>
-              <div class="stat-item"><span class="stat-lbl">Raport Imagine:</span><span class="stat-val" id="stat-aspect">Adaptat (Fit)</span></div>
-              <div class="stat-item"><span class="stat-lbl">Buffer În Avans:</span><span class="stat-val" id="stat-buffer">0.0 s</span></div>
-              <div class="stat-item"><span class="stat-lbl">Bitrate / Calitate:</span><span class="stat-val" id="stat-bitrate">--</span></div>
-              <div class="stat-item"><span class="stat-lbl">Cadre Dropped:</span><span class="stat-val" id="stat-frames">0 / 0 (0%)</span></div>
-              <div class="stat-item"><span class="stat-lbl">Conexiune Proxy:</span><span class="stat-val" id="stat-network">Cloudflare Edge Function</span></div>
-              <div class="stat-item"><span class="stat-lbl">Nivel Volum:</span><span class="stat-val" id="stat-audio">100%</span></div>
-            </div>
-          </div>
-
-          <!-- Radio Player Screen (Clean Hi-Fi Card) -->
-          <div id="radio-backdrop" class="radio-backdrop hidden">
-            <div class="radio-card" id="radio-card">
-              <img id="radio-logo" src="logos/discomix.png" alt="Radio Logo" class="radio-card-logo">
-              <div class="radio-card-info">
-                <div class="radio-live-tag">
-                  <span class="pulse-dot"></span>
-                  <span>LIVE HI-FI STEREO</span>
-                </div>
-                <h2 id="radio-name" class="radio-name">Selectează un post</h2>
-                <p id="radio-genre" class="radio-genre">Muzică & Divertisment</p>
-                <div class="radio-stream-tag" id="radio-stream-info">Audio Live • HQ Stream</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- OSD Banner (Overlaid on Video) -->
-          <div id="osd-banner" class="osd-banner hidden">
-            <img id="osd-logo" class="osd-logo" src="" alt="">
-            <div class="osd-text">
-              <div class="osd-row-top">
-                <span id="osd-channel-num" class="osd-num">1</span>
-                <span id="osd-channel-name" class="osd-name">Nume Canal</span>
-                <span id="osd-badge-res" class="badge-res">HD</span>
-              </div>
-              <div id="osd-group" class="osd-group">Generaliste</div>
-              <div id="osd-epg-now" class="osd-epg-now hidden">
-                <span class="epg-live-dot">●</span>
-                <span id="osd-epg-title">Titlu Emisiune</span>
-                <span id="osd-epg-time" class="osd-epg-time">20:00 - 22:00</span>
-              </div>
-              <div id="osd-progress-bar" class="osd-progress-bar hidden">
-                <div id="osd-progress-fill" class="osd-progress-fill"></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Buffering / Loading Spinner -->
-          <div id="player-spinner" class="player-spinner hidden">
-            <div class="spinner-ring"></div>
-            <span class="spinner-text">Se încarcă fluxul...</span>
-          </div>
-
-          <!-- Track / Server Picker Popover -->
-          <div id="track-picker-menu" class="track-picker-menu hidden">
-            <div class="track-picker-header">
-              <span id="track-picker-title">Selectează</span>
-              <button id="btn-close-track-picker" class="stats-close-btn">✕</button>
-            </div>
-            <div id="track-picker-list" class="track-picker-list"></div>
-          </div>
-
-          <!-- Player More Options Popover (Mobile Adaptive) -->
-          <div id="player-more-menu" class="player-more-menu hidden">
-            <div class="player-more-header">
-              <span>⚙️ Opțiuni Redare</span>
-              <button id="btn-close-player-more" class="stats-close-btn" type="button">✕</button>
-            </div>
-            <div id="player-more-list" class="player-more-list"></div>
-          </div>
-
-          <!-- Player Controls Bar -->
-          <div class="player-controls-bar">
-            <button id="btn-play-pause" class="ctrl-btn" title="Pauză / Redare (Spațiu)">▶</button>
-            <button id="btn-prev" class="ctrl-btn" title="Canalul Anterior (Page Up)">⏮</button>
-            <button id="btn-next" class="ctrl-btn" title="Canalul Următor (Page Down)">⏭</button>
-            <div class="volume-container">
-              <button id="btn-mute" class="ctrl-btn" title="Mute (M)">🔊</button>
-              <input type="range" id="volume-slider" min="0" max="1" step="0.05" value="1">
-            </div>
-            <div class="channel-info-pill" id="pill-current-channel">Niciun canal selectat</div>
-            <button id="btn-server" class="ctrl-btn ctrl-pill-btn ctrl-secondary-opt hidden" title="Schimbă Server Stream / Rezoluție">S1</button>
-            <button id="btn-quality" class="ctrl-btn ctrl-pill-btn ctrl-secondary-opt hidden" title="Calitate Video (Auto / 1080p / 720p)">📶 Auto</button>
-            <button id="btn-audio-track" class="ctrl-btn ctrl-pill-btn ctrl-secondary-opt hidden" title="Alege Pistă Audio">🎵 Audio</button>
-            <button id="btn-subtitles" class="ctrl-btn ctrl-pill-btn ctrl-secondary-opt hidden" title="Alege Subtitrare (CC)">CC</button>
-            <button id="btn-player-epg" class="ctrl-btn ctrl-pill-btn ctrl-secondary-opt" title="Ghid TV / Program EPG (G)">📅 EPG</button>
-            <button id="btn-report-channel" class="ctrl-btn ctrl-secondary-opt" title="Raportează canal nefuncțional">⚠</button>
-            <button id="btn-aspect" class="ctrl-btn ctrl-secondary-opt" title="Raport Imagine / Aspect Ratio (Fit, Fill, Zoom, 4:3)">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                <path d="M19 12h-2v3h-3v2h5v-5zM7 9h3V7H5v5h2V9zm14-6H3c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16.01H3V4.99h18v14.02z"/>
-              </svg>
-            </button>
-            <button id="btn-stats" class="ctrl-btn ctrl-secondary-opt" title="Statistici pentru pasionați (Stats for nerds)">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/>
-              </svg>
-            </button>
-            <button id="btn-pip" class="ctrl-btn ctrl-secondary-opt" title="Picture in Picture">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                <path d="M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z"/>
-              </svg>
-            </button>
-            <button id="btn-player-more" class="ctrl-btn ctrl-mobile-more" title="Opțiuni (Calitate, Audio, EPG)">⚙️</button>
-            <button id="btn-fullscreen" class="ctrl-btn" title="Ecran Complet (F)">⛶</button>
-          </div>
-        </div>
-
-        <!-- TV Details & EPG Guide Panel -->
-        <div class="current-details-panel" id="current-details-panel">
-          <div class="details-header">
-            <img id="detail-logo" class="detail-logo" src="" alt="">
-            <div class="detail-titles">
-              <h1 id="detail-name">Selectează un canal din listă</h1>
-              <p id="detail-sub">Navighează cu telecomanda (tastele săgeți) sau prin touch / click</p>
-            </div>
-            <div class="detail-badges">
-              <span id="badge-tech-res" class="tech-badge">AUTO</span>
-              <span id="badge-tech-codec" class="tech-badge">HLS / AAC</span>
-              <button id="btn-details-epg" class="tech-badge btn-badge-action" title="Deschide Ghidul TV Complet (G)">📅 Ghid Complet</button>
-            </div>
-          </div>
-          <div class="epg-schedule" id="epg-schedule">
-            <div class="epg-item active" id="epg-live-item">
-              <span class="epg-time" id="epg-live-time">--:--</span>
-              <div class="epg-desc">
-                <strong id="epg-live-title">Informații program nedisponibile</strong>
-                <p id="epg-live-synopsis"></p>
-                <div class="epg-meter"><div id="epg-meter-fill" style="width: 0%"></div></div>
-              </div>
-            </div>
-            <div class="epg-item epg-next-item hidden" id="epg-next-item">
-              <span class="epg-time" id="epg-next-time">--:--</span>
-              <div class="epg-desc">
-                <strong id="epg-next-title">Următoarea emisiune</strong>
-                <span class="epg-badge-next">URMEAZĂ</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Sidebar / Channel List Section -->
-      <aside class="channels-section" id="channels-section">
-        <!-- Categories Filter Carousel -->
-        <div class="categories-bar" id="categories-bar">
-          <!-- Dinamic populate -->
-        </div>
-
-        <!-- Channel Cards Grid / List -->
-        <div class="channels-container" id="channels-container" tabindex="5">
-          <!-- Dinamic populate -->
-        </div>
-      </aside>
-
-      <!-- VOD Library Section (Cartoonix & Cinepub) -->
-      <section class="vod-section hidden" id="vod-section">
-        <div class="vod-header-row">
-          <div class="vod-platform-tabs">
-            <button id="tab-vod-cartoonix" class="vod-tab active" data-platform="cartoonix">
-              <img src="logos/cartoonix.png" alt="Cartoonix" class="vod-tab-logo">
-              <div class="vod-tab-text">
-                <span class="vod-tab-name">CARTOONIX</span>
-                <span class="vod-tab-desc">85 Seriale • Desene Dublate</span>
-              </div>
-            </button>
-            <button id="tab-vod-cinepub" class="vod-tab" data-platform="cinepub">
-              <img src="logos/cinepub.png" alt="Cinepub" class="vod-tab-logo">
-              <div class="vod-tab-text">
-                <span class="vod-tab-name">CINEPUB</span>
-                <span class="vod-tab-desc">543 Filme Românești Online</span>
-              </div>
-            </button>
-            <button id="tab-vod-cinemaraton" class="vod-tab" data-platform="cinemaraton">
-              <img src="logos/cinemaratonplay.png" alt="Cinemaraton Play" class="vod-tab-logo">
-              <div class="vod-tab-text">
-                <span class="vod-tab-name">CINEMARATON</span>
-                <span class="vod-tab-desc">98 Filme Clasice RO</span>
-              </div>
-            </button>
-          </div>
-
-          <div class="vod-search-container">
-            <div class="search-box">
-              <span class="search-icon-symbol">🔍</span>
-              <input type="text" id="vod-search-input" placeholder="Caută titlu serial sau film..." autocomplete="off">
-              <button id="btn-clear-vod-search" class="btn-clear-icon hidden">&times;</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- VOD Now Watching Floating Strip (when video is playing) -->
-        <div id="vod-now-watching-bar" class="vod-now-watching-bar hidden">
-          <div class="now-watching-left">
-            <span class="now-watching-pulse"></span>
-            <span class="now-watching-label">Vizionezi acum:</span>
-            <strong class="now-watching-title" id="now-watching-title">--</strong>
-          </div>
-          <button id="btn-scroll-to-player" class="btn-scroll-player">▲ Mergi la Player</button>
-        </div>
-
-        <!-- Continuă vizionarea VOD (Cloud Sync) -->
-        <div id="vod-continue-section" class="vod-continue-section hidden">
-          <div class="vod-continue-title">⏱️ Continuă vizionarea (Sincronizat Cloud)</div>
-          <div id="vod-continue-list" class="vod-continue-list"></div>
-        </div>
-
-        <!-- VOD Category Chips -->
-        <div class="vod-categories-bar" id="vod-categories-bar"></div>
-
-        <!-- VOD Cards Grid -->
-        <div class="vod-grid-container" id="vod-grid-container"></div>
-      </section>
-
-      <!-- Filme & Seriale On-Demand Section (Apple Glassmorphism / tvOS) -->
-      <section class="movies-section hidden" id="movies-section">
-        <div class="movies-ambient-glow" aria-hidden="true"></div>
-
-        <!-- Top Discovery Toolbar: Type Tabs + Genre Pills + Glass Search -->
-        <div class="movies-toolbar">
-          <div class="movies-type-pills" id="movies-type-pills">
-            <button type="button" class="movies-genre-pill active" data-mtype="all">Toate</button>
-            <button type="button" class="movies-genre-pill" data-mtype="movie">🎬 Filme</button>
-            <button type="button" class="movies-genre-pill" data-mtype="series">📺 Seriale</button>
-            <button type="button" class="movies-genre-pill" data-mtype="top_rated">⭐ Top IMDb</button>
-            <button type="button" class="movies-genre-pill" data-mtype="collections">📦 Colecții</button>
-          </div>
-          <div class="movies-genre-pills" id="movies-genre-pills">
-            <button type="button" class="movies-genre-pill active" data-genre="all">Toate Genurile</button>
-            <button type="button" class="movies-genre-pill" data-genre="action">Acțiune</button>
-            <button type="button" class="movies-genre-pill" data-genre="comedy">Comedie</button>
-            <button type="button" class="movies-genre-pill" data-genre="animation">Animație</button>
-            <button type="button" class="movies-genre-pill" data-genre="thriller">Thriller</button>
-            <button type="button" class="movies-genre-pill" data-genre="scifi">SF</button>
-            <button type="button" class="movies-genre-pill" data-genre="drama">Dramă</button>
-          </div>
-          <div class="movies-search-glass">
-            <span>🔍</span>
-            <input type="text" id="movies-search-input" placeholder="Caută filme sau seriale..." autocomplete="off">
-            <button type="button" id="btn-clear-movies-search" class="btn-clear-icon hidden">&times;</button>
-          </div>
-        </div>
-
-        <!-- Search Results Grid (Visible while searching) -->
-        <div id="movies-search-results" class="movies-search-results hidden">
-          <h3 class="movie-lane-title" id="movies-search-title">Rezultate căutare</h3>
-          <div id="movies-search-grid" class="movies-search-grid"></div>
-        </div>
-
-        <!-- Hero Banner Carousel (40% screen) -->
-        <div class="movies-hero" id="movies-hero">
-          <div class="movies-hero-backdrop" id="movies-hero-backdrop"></div>
-          <div class="movies-hero-scrim"></div>
-          <div class="movies-hero-content">
-            <div class="movies-hero-badges">
-              <span class="glass-pill glass-pill-accent">★ RECOMANDAT</span>
-              <span class="glass-pill" id="movies-hero-year">--</span>
-              <span class="glass-pill" id="movies-hero-rating">★ --</span>
-              <span class="glass-pill" id="movies-hero-genre">Cinema</span>
-            </div>
-            <h1 class="movies-hero-title" id="movies-hero-title">Se încarcă catalogul...</h1>
-            <p class="movies-hero-desc" id="movies-hero-desc">Descoperă filme și seriale cu redare instantanee și sincronizare în cloud.</p>
-            <div class="movies-hero-actions">
-              <button id="btn-movies-hero-play" class="glass-btn-primary" type="button">▶ Redă</button>
-              <button id="btn-movies-hero-list" class="glass-btn-secondary" type="button">+ Lista Mea</button>
-              <button id="btn-movies-hero-info" class="glass-btn-secondary" type="button">ⓘ Detalii</button>
-              <div class="hero-carousel-nav">
-                <button id="btn-hero-prev" type="button" class="glass-btn-secondary hero-arrow-btn" title="Anterior">‹</button>
-                <span id="hero-slide-dots" class="hero-slide-dots">1 / 5</span>
-                <button id="btn-hero-next" type="button" class="glass-btn-secondary hero-arrow-btn" title="Următor">›</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Horizontal Swimlanes -->
-        <div class="movies-swimlanes" id="movies-swimlanes">
-          <!-- Populated dynamically from /api/movies/catalog -->
-        </div>
-      </section>
-    </main>
-
-    <!-- Filme & Seriale Glassmorphism Details Modal -->
-    <div id="movies-modal" class="modal glass-modal hidden">
-      <div class="modal-content glass-modal-dialog">
-        <button id="btn-close-movies-modal" class="glass-modal-close" type="button" title="Închide">&times;</button>
-        <div id="movies-modal-body" class="movies-modal-body">
-          <!-- Dynamic Details: Backdrop, Synopsis, Seasons & Episodes, Play/Continue, Lista Mea, Surse / Servere -->
-        </div>
+      <div class="top-links">
+        <a href="/link" class="btn-ghost">📺 Conectare TV</a>
+        <a href="/pay" class="btn-ghost">💳 Abonament</a>
       </div>
     </div>
+  </header>
 
-    <!-- Advanced Glassmorphism VOD Player Overlay (Netflix-style) -->
-    <div id="movies-player-overlay" class="movies-player-overlay hidden">
-      <div class="movies-player-stage" id="movies-player-stage">
-        <video id="movies-video-player" playsinline crossorigin="anonymous"></video>
-        <iframe id="movies-embed-frame" class="movies-embed-frame hidden" referrerpolicy="origin" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" frameborder="0" allowfullscreen allow="autoplay; fullscreen; encrypted-media; picture-in-picture"></iframe>
-
-        <!-- Custom Synced Subtitle Cue Overlay -->
-        <div id="movies-sub-cue" class="movies-sub-cue sub-size-md hidden"></div>
-
-        <!-- Buffering / Resolving Status -->
-        <div id="movies-player-status" class="movies-player-status hidden">
-          <div class="spinner-ring"></div>
-          <span id="movies-player-status-text">Se rezolvă sursele video...</span>
-        </div>
-
-        <!-- Top Glass Bar -->
-        <div class="movies-player-top">
-          <button id="btn-mp-back" type="button" class="glass-btn-secondary" style="padding:7px 14px;font-size:13px;">← Înapoi</button>
-          <div class="movies-player-meta">
-            <strong id="mp-title">Titlu</strong>
-            <span id="mp-subtitle">Pregătire flux...</span>
-          </div>
-          <button id="mp-source-pill" type="button" class="glass-pill mp-source-pill-btn" title="Schimbă sursa / serverul">Server 1 ▾</button>
-        </div>
-
-        <!-- Skip Intro Button (TheIntroDB) -->
-        <button id="btn-mp-skip-intro" type="button" class="glass-btn-primary btn-skip-intro hidden">⏭️ Sari Introducerea</button>
-
-        <!-- Next Episode Countdown Card (15s before end) -->
-        <div id="movies-next-ep-card" class="movies-next-ep-card hidden">
-          <div class="next-ep-lbl" id="next-ep-countdown-lbl">Următorul episod în 15s...</div>
-          <div class="next-ep-title" id="next-ep-title">Episodul următor</div>
-          <div class="next-ep-actions">
-            <button id="btn-mp-next-now" type="button" class="glass-btn-primary" style="padding:7px 14px;font-size:12px;">▶ Redă acum</button>
-            <button id="btn-mp-next-cancel" type="button" class="glass-btn-secondary" style="padding:7px 12px;font-size:12px;">Anulează</button>
-          </div>
-        </div>
-
-        <!-- Subtitles Popover (Tracks + Size + Sync ±0.5s) -->
-        <div id="movies-sub-menu" class="movies-popover hidden">
-          <div class="movies-popover-hdr">
-            <span>💬 Subtitrări</span>
-            <button id="btn-close-mp-sub" type="button" class="stats-close-btn">✕</button>
-          </div>
-          <div class="movies-sub-tools">
-            <div class="sub-tool-row">
-              <span>Mărime:</span>
-              <button type="button" class="sub-tool-btn" data-subsize="sm">S</button>
-              <button type="button" class="sub-tool-btn active" data-subsize="md">M</button>
-              <button type="button" class="sub-tool-btn" data-subsize="lg">L</button>
-            </div>
-            <div class="sub-tool-row">
-              <span>Sincronizare:</span>
-              <button type="button" class="sub-tool-btn" id="btn-sub-delay-minus">-0.5s</button>
-              <span id="mp-sub-offset-val" style="min-width:42px;text-align:center;font-weight:700;">0.0s</span>
-              <button type="button" class="sub-tool-btn" id="btn-sub-delay-plus">+0.5s</button>
-            </div>
-          </div>
-          <div id="movies-sub-list" class="movies-popover-list"></div>
-        </div>
-
-        <!-- Sources / Servers Popover -->
-        <div id="movies-src-menu" class="movies-popover hidden">
-          <div class="movies-popover-hdr">
-            <span>⚡ Surse / Servere</span>
-            <button id="btn-close-mp-src" type="button" class="stats-close-btn">✕</button>
-          </div>
-          <div id="movies-src-list" class="movies-popover-list"></div>
-        </div>
-
-        <!-- Bottom Glass Controls Bar -->
-        <div class="movies-player-controls" id="movies-player-controls">
-          <div class="mp-seek-row">
-            <span id="mp-time-cur" class="mp-time">00:00</span>
-            <input id="mp-seek-bar" type="range" min="0" max="100" step="0.1" value="0">
-            <span id="mp-time-dur" class="mp-time">00:00</span>
-          </div>
-          <div class="mp-btn-row">
-            <div class="mp-btn-left">
-              <button id="btn-mp-play" type="button" class="ctrl-btn" title="Redare / Pauză">⏸</button>
-              <button id="btn-mp-rew" type="button" class="ctrl-btn" title="-10 secunde">-10s</button>
-              <button id="btn-mp-fwd" type="button" class="ctrl-btn" title="+10 secunde">+10s</button>
-              <button id="btn-mp-mute" type="button" class="ctrl-btn" title="Mute">🔊</button>
-            </div>
-            <div class="mp-btn-right">
-              <button id="btn-mp-aspect" type="button" class="ctrl-btn ctrl-pill-btn">📐 Aspect</button>
-              <button id="btn-mp-sub" type="button" class="ctrl-btn ctrl-pill-btn">💬 Subtitrări</button>
-              <button id="btn-mp-src" type="button" class="ctrl-btn ctrl-pill-btn">⚡ Server</button>
-              <button id="btn-mp-fs" type="button" class="ctrl-btn" title="Ecran complet">⛶</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- VOD Details Modal (Episodes & Movie Info) -->
-    <div id="vod-modal" class="modal hidden">
-      <div class="modal-content vod-modal-dialog">
-        <div class="modal-header">
-          <h3 id="vod-modal-title">Detalii Video</h3>
-          <button id="btn-close-vod-modal" class="btn-icon">&times;</button>
-        </div>
-        <div class="modal-body vod-modal-scroll" id="vod-modal-body">
-          <!-- Dynamic Content -->
-        </div>
-      </div>
-    </div>
-
-    <!-- Settings Modal -->
-    <div id="settings-modal" class="modal hidden">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h3>Setări Flo Lite TV Web</h3>
-          <button id="btn-close-settings" class="btn-icon">&times;</button>
-        </div>
-        <div class="modal-body">
-          <label for="proxy-mode-select">Mod Stream Proxy (CORS / Referer Bypass):</label>
-          <select id="proxy-mode-select">
-            <option value="auto">Automat (Proxy local / Worker dacă e disponibil)</option>
-            <option value="relative">Relativ (/api/stream-proxy) - Securizat Cloudflare</option>
-            <option value="custom">Server Proxy Personalizat</option>
-            <option value="direct">Direct (Fără proxy - doar streamuri native CORS)</option>
-          </select>
-
-          <div id="custom-proxy-group" class="form-group hidden">
-            <label for="custom-proxy-url">URL Proxy Personalizat:</label>
-            <input type="text" id="custom-proxy-url" placeholder="https://workerul-tau.workers.dev/proxy?url=">
-            <small>Poți folosi un Cloudflare Worker gratuit sau serverul Node.js inclus.</small>
-          </div>
-
-          <div class="form-group info-box" style="margin-top:12px;">
-            <h4>🔒 Control Parental (Canale Adulți &amp; Conținut 18+):</h4>
-            <p id="parental-status-text" style="font-size:12.5px;color:#cbd5e1;margin:6px 0 10px;">Status: Blocat (PIN implicit: 0000, sincronizat în cloud pe cont).</p>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-              <button id="btn-toggle-adult-lock" type="button" class="btn-header-nav">🔓 Deblochează 18+ cu PIN</button>
-              <button id="btn-show-change-pin" type="button" class="btn-header-nav">🔑 Schimbă PIN Parental</button>
-            </div>
-            <div id="parental-pin-verify-box" class="hidden" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
-              <input id="inp-parental-verify-pin" type="password" inputmode="numeric" maxlength="4" placeholder="PIN (0000)" style="width:110px;padding:7px 10px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;">
-              <button id="btn-confirm-parental-pin" type="button" class="btn-primary" style="padding:7px 14px;">Confirmă</button>
-            </div>
-            <div id="parental-pin-change-box" class="hidden" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <input id="inp-parental-old-pin" type="password" inputmode="numeric" maxlength="4" placeholder="PIN vechi" style="width:105px;padding:7px 10px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;">
-              <input id="inp-parental-new-pin" type="password" inputmode="numeric" maxlength="4" placeholder="PIN nou (4 cifre)" style="width:140px;padding:7px 10px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;">
-              <button id="btn-save-new-pin" type="button" class="btn-primary" style="padding:7px 14px;">Salvează PIN Cloud</button>
-            </div>
-          </div>
-
-          <div class="form-group info-box">
-            <h4>Scurtături Telecomandă / Tastatură:</h4>
-            <ul>
-              <li><strong>Săgeți Sus / Jos:</strong> Navigare listă canale</li>
-              <li><strong>Săgeți Stânga / Dreapta:</strong> Comutare între Categorii & Canale</li>
-              <li><strong>Enter / OK:</strong> Redare canal selectat</li>
-              <li><strong>F:</strong> Ecran complet</li>
-              <li><strong>G:</strong> Ghid TV (Program EPG)</li>
-              <li><strong>M:</strong> Mute / Unmute</li>
-              <li><strong>0-9:</strong> Salt direct la numărul canalului</li>
-            </ul>
-          </div>
-        </div>
-        <div class="modal-footer" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-          <button id="btn-about" class="btn-header-nav" type="button" title="Despre FloLite (Versiune &amp; Diagnostic)">ℹ️ Despre &amp; Versiune</button>
-          <button id="btn-save-settings" class="btn-primary">Salvează și Închide</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- EPG Program Guide Modal (Responsive Desktop + Mobile) -->
-    <div id="epg-modal" class="modal hidden">
-      <div class="modal-content epg-modal-content">
-        <div class="modal-header epg-modal-header">
-          <div class="epg-header-title-wrap">
-            <h3>📅 Ghid TV (Program EPG)</h3>
-            <span id="epg-sync-status" class="epg-sync-badge">Ghid Activ</span>
-          </div>
-          <button id="btn-close-epg-modal" class="btn-icon" title="Închide Ghid TV">&times;</button>
-        </div>
-        <div class="epg-toolbar">
-          <div class="epg-mobile-tabs" id="epg-mobile-tabs">
-            <button id="epg-tab-channels" class="epg-mobile-tab active">📺 Canale Acum</button>
-            <button id="epg-tab-schedule" class="epg-mobile-tab">🗓️ Program Canal</button>
-          </div>
-          <div class="search-box full-width epg-search-box">
-            <span class="search-icon-symbol">🔍</span>
-            <input type="text" id="epg-search-input" placeholder="Caută canal sau emisiune..." autocomplete="off">
-            <button id="btn-clear-epg-search" class="btn-clear-icon hidden">&times;</button>
-          </div>
-        </div>
-        <div class="epg-guide-body" id="epg-guide-body">
-          <aside class="epg-channels-pane" id="epg-channels-pane">
-            <!-- Dynamic channel list -->
-          </aside>
-          <section class="epg-schedule-pane" id="epg-schedule-pane">
-            <div class="epg-channel-hero" id="epg-channel-hero">
-              <button id="btn-epg-back-channels" class="epg-back-btn" title="Înapoi la lista de canale">← Canale</button>
-              <img id="epg-hero-logo" class="epg-hero-logo" src="logos/acasa4k.png" alt="">
-              <div class="epg-hero-meta">
-                <h4 id="epg-hero-name">Selectează un canal</h4>
-                <span id="epg-hero-group">Program TV</span>
-              </div>
-              <button id="btn-epg-watch" class="btn-primary epg-watch-btn">▶ Vizionează</button>
-            </div>
-            <div class="epg-day-filters" id="epg-day-filters">
-              <button class="epg-day-pill active" data-day="today">Azi</button>
-              <button class="epg-day-pill" data-day="tomorrow">Mâine</button>
-              <button class="epg-day-pill" data-day="all">Toate (48h)</button>
-            </div>
-            <div class="epg-timeline-list" id="epg-timeline-list">
-              <!-- Dynamic timeline -->
-            </div>
-          </section>
-        </div>
-      </div>
-    </div>
-
-    <!-- Netflix-style "Still Watching?" Modal Overlay (VOD Hubs + Filme & Seriale) -->
-    <div id="still-watching-modal" class="modal glass-modal hidden" style="z-index: 9999;">
-      <div class="modal-content glass-modal-dialog" style="max-width:440px;text-align:center;padding:28px;">
-        <div style="font-size:38px;margin-bottom:8px;">😴</div>
-        <h3 style="margin:0 0 8px;color:#fff;font-size:20px;">Mai ești acolo?</h3>
-        <p id="still-watching-desc" style="color:#cbd5e1;font-size:13.5px;margin:0 0 18px;">Au rulat mai multe episoade la rând. Dorești să continui vizionarea?</p>
-        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-          <button id="btn-still-continue" type="button" class="glass-btn-primary">▶ Da, continuă</button>
-          <button id="btn-still-stop" type="button" class="glass-btn-secondary">✕ Oprește redarea</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- About Modal (Despre FloLite 4.5) -->
-    <div id="about-modal" class="modal hidden">
-      <div class="modal-content about-modal-content">
-        <div class="modal-header">
-          <h3>ℹ️ Despre FloLite Universal</h3>
-          <button id="btn-close-about" class="btn-icon">&times;</button>
-        </div>
-        <div class="modal-body about-scroll-body">
-          <div class="about-hero">
-            <span class="about-badge-version">v4.5.0-PRO (Build 450 - Optistream EPG &amp; Track Edition)</span>
-            <h4>Ecosistem Multi-Platform: Smartphone • Android TV • Android Auto • Web PWA</h4>
-          </div>
-
-          <div class="about-section info-box">
-            <h4>📊 Diagnostic Web & Sistem Live:</h4>
-            <ul id="about-diagnostics-list">
-              <li><strong>Mod Redare:</strong> <span id="diag-hls-mode">Google Shaka Player 5.3 + HLS.js 1.7 + mpegts.js 1.8 Multi-Engine</span></li>
-              <li><strong>Screen Wake Lock:</strong> <span id="diag-wakelock">Suportat (Ecran aprins automat la video)</span></li>
-              <li><strong>Media Session API:</strong> <span id="diag-mediasession">Activ (Integrare notificări & Bluetooth/Auto)</span></li>
-              <li><strong>Canale Catalog:</strong> <span id="diag-channels-count">302 posturi TV & Radio</span></li>
-              <li><strong>Proxy Activ:</strong> <span id="diag-proxy-status">Cloudflare Functions / Native CORS proxy</span></li>
-            </ul>
-          </div>
-
-          <div class="about-section">
-            <h4 class="about-section-title">📖 Povestea Proiectului (De unde am plecat și unde am ajuns):</h4>
-            <div class="timeline-item">
-              <span class="timeline-tag">Etapa 1: Origini & Provocări (v1.0)</span>
-              <p>Player hibrid clasic VideoView + ExoPlayer cu consum ridicat de memorie (250-400 MB), blocaje de Garbage Collector și instabilitate pe televizoare cu hardware limitat.</p>
-            </div>
-            <div class="timeline-item">
-              <span class="timeline-tag">Etapa 2: Optimizarea Motorului TV (v2.0)</span>
-              <p>Arhitectură Zero-Allocation cu pool de buffere ThreadLocal de 32 KB, cache de sesiune 10 min, decodare hardware 4K HEVC, încărcare asincronă cu LruCache pentru 199 de logo-uri și debloating Philips Android TV (reducere RAM la 10-13 MB, latență GC &lt; 1 ms).</p>
-            </div>
-            <div class="timeline-item">
-              <span class="timeline-tag">Etapa 3: Expansiunea Web & Public Cloud (v2.5)</span>
-              <p>Portare PWA responsive pe Cloudflare Pages & Functions și Render.com cu zero costuri, player Hls.js universal și vizualizator audio animat tip Winamp.</p>
-            </div>
-            <div class="timeline-item">
-              <span class="timeline-tag">Etapa 4: Unificarea Mobilă & Ecosistemul Auto (v3.0)</span>
-              <p>Screen Wake Lock automat la video, rezolvare 199 logo-uri HD oficiale, Google Cast / Chromecast nativ pe Wi-Fi și modul dedicat Android Auto (Developer Mode) cu comenzi de pe volan și consolă.</p>
-            </div>
-            <div class="timeline-item">
-              <span class="timeline-tag">Etapa 5: Biblioteca Video VOD & Cartoonix Live (v4.0 - Prezent)</span>
-              <p>Integrare completă VOD: Biblioteca Video cu HUB Cartoonix (85 Seriale • 3528 Episoade) și Cinepub (543 Filme Românești Online), canale Live Cartoonix (Boomerang, Minimax, Cartoon Network, General), subtitrări românești automate și controale Optistream.</p>
-            </div>
-          </div>
-
-          <div class="about-section">
-            <h4 class="about-section-title">📝 Jurnal de Versiuni (Changelog Complet):</h4>
-            <ul class="changelog-list">
-              <li><strong>v4.5.0-PRO:</strong> Ghid TV (EPG) complet interactiv pentru Desktop și Mobile (program pe 48h, căutare emisiuni, redare directă); motor hibrid HLS.js + mpegts.js pentru pornire instantanee pe CME HbbTV (PRO TV, Pro Arena, Acasă TV, Pro Cinema) și rescriere directă CDN AntenaPlay (Antena 1, Antena 3, Happy, Antena Stars); selecție completă Server Stream (cu salvare), Pistă Audio (implicit Română) și Subtitrări; auto-hide corect în Ecran Complet și 302 canale TV &amp; Radio sincronizate.</li>
-              <li><strong>v4.0.0:</strong> Biblioteca Video VOD (Cartoonix + Cinepub 543 filme), Canale Live Cartoonix (Boomerang, Minimax, Cartoon Network), subtitrări automate în română, 291 canale TV/Radio.</li>
-              <li><strong>v3.0.0-PRO:</strong> Screen Wake Lock API, Web Cast Integration, MediaSession API (Android Auto/Bluetooth), Paritate completă TV/Mobile/Web, 199 Sigle HD.</li>
-              <li><strong>v2.5.0:</strong> PWA responsive, Cloudflare Functions Serverless Proxy, Winamp Audio Equalizer.</li>
-              <li><strong>v2.0.0:</strong> Zero-Allocation Stream Proxy, Pipeline 4K HEVC, Philips TV Safe Debloat.</li>
-              <li><strong>v1.5.0:</strong> Proxy local multi-thread, suport EPG, Favorite.</li>
-              <li><strong>v1.0.0:</strong> Prototip inițial Flo TV.</li>
-            </ul>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button id="btn-about-close" class="btn-primary">Închide</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  
-  <!-- Flo Lite TV 5.0 Unified Account, Trial 48h & Payment Modal -->
-  <div id="web-license-overlay" class="web-gate-overlay hidden">
-    <div class="web-gate-card">
-      <button id="btn-web-close-top" type="button" class="web-gate-close-x hidden" title="Închide">✕</button>
-      <div class="web-qr-box">
-        <canvas id="web-qr-canvas" width="220" height="220"></canvas>
-        <div id="web-qr-url-label" class="web-qr-url">flotvlite.pages.dev/pay</div>
-        <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;">
-          <a href="/link" style="font-size:11px;color:#0f172a;font-weight:700;text-decoration:underline;">📺 Conectează TV</a>
-          <a href="/pay" id="web-qr-pay-anchor" style="font-size:11px;color:#0284c7;font-weight:700;text-decoration:underline;">💳 Pagină Plată</a>
-        </div>
-      </div>
-      <div class="web-gate-body">
-        <div class="web-gate-header-row">
-          <h2 id="web-gate-title" class="web-gate-title">Flo Lite TV 5.0 • Cont & Licență</h2>
-          <button id="btn-web-check-lic" type="button" class="web-refresh-icon" title="Reîmprospătează statusul">↻</button>
-        </div>
-        <p id="web-gate-sub" class="web-gate-sub">Trial complet 48h la primul Play. Cloud Sync (Favorite + Continuă vizionarea) pe până la 5 dispozitive.</p>
-        <div class="web-code-box">
-          <div class="web-code-left">
-            <div class="web-code-lbl">ID Cont Unificat</div>
-            <div id="web-gate-code" class="web-code-val">#--</div>
-            <div id="web-gate-ident" style="font-size:12px;color:#94a3b8;">--</div>
-            <div id="web-mobile-id-actions" class="web-mobile-id-actions">
-              <button id="btn-web-copy-id" type="button" class="web-id-chip-btn">📋 Copiază ID</button>
-              <button id="btn-web-share-pay" type="button" class="web-id-chip-btn web-id-chip-share">📤 Share link plată</button>
-            </div>
-          </div>
-          <div class="web-pricing-summary">
-            <div class="web-code-lbl">Pachete Lunare (LEI)</div>
-            <div class="web-price-line"><span>Solo:</span> <b>19 lei</b> <small>(1 dev)</small></div>
-            <div class="web-price-line web-price-family"><span>Family:</span> <b>29 lei</b> <small>(5 dev + Cloud Sync)</small></div>
-            <div class="web-promo-note">Cod <b>FONDATOR</b>: 19 lei/lună</div>
-          </div>
-        </div>
-        <div class="web-gate-actions">
-          <a id="web-pay-link" href="/pay" class="web-gate-btn web-gate-btn-primary web-gate-cta-full">💳 Alege Pachet & Plătește</a>
-        </div>
-
-        <!-- Unified Login / Save Account / Register Tabs -->
-        <div id="web-auth-panel" class="web-auth-panel">
-          <div class="web-auth-tabs">
-            <button id="web-tab-login" type="button" class="web-auth-tab active">🔑 Autentificare Cont</button>
-            <button id="web-tab-register" type="button" class="web-auth-tab">✨ Salvează / Cont Nou</button>
-            <button id="web-tab-devices" type="button" class="web-auth-tab">📱 Dispozitive</button>
-          </div>
-          <div id="web-auth-form" class="web-auth-form">
-            <input id="web-auth-ident" type="text" placeholder="Email sau Utilizator" maxlength="80">
-            <input id="web-auth-pin" type="password" inputmode="numeric" placeholder="PIN (4-6 cifre)" maxlength="6" style="max-width:130px;">
-            <button id="btn-web-auth-submit" type="button" class="web-gate-btn web-gate-btn-primary">Intră</button>
-          </div>
-          <div id="web-auth-logged-bar" class="web-auth-logged hidden">
-            <span id="web-logged-summary">Conectat</span>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <a href="/link" class="web-gate-btn web-gate-btn-sec" style="padding:6px 10px;font-size:12px;">📺 Conectează Android TV</a>
-              <button id="btn-web-logout" type="button" class="web-gate-btn web-gate-btn-sec" style="padding:6px 10px;font-size:12px;">Schimbă Cont</button>
-            </div>
-          </div>
-          <div id="web-devices-panel" class="web-devices-panel hidden">
-            <div id="web-devices-counter" class="web-devices-counter">0 / 5 dispozitive active</div>
-            <div id="web-devices-list" class="web-devices-list"></div>
-          </div>
-        </div>
-
-        <div class="web-voucher-row">
-          <input id="web-voucher-input" type="text" placeholder="Cod Voucher (ex: FLO5-XXXX-XXXX)" maxlength="24">
-          <button id="btn-web-redeem" class="web-gate-btn web-gate-btn-primary">Activează</button>
-        </div>
-        <div id="web-gate-msg" class="web-gate-msg">Trial 48h gratuit la primul Play • Fără obligații.</div>
-        <div class="web-apk-footer">
-          <span class="web-apk-footer-lbl">Instalează aplicația dedicată:</span>
-          <div class="web-apk-footer-links">
-            <a href="/FloLite-TV-v5.0.apk" download="FloLite-TV-v5.0.apk" class="web-apk-mini-btn">📺 TV APK</a>
-            <a href="/FloLite-Mobile-v5.0.apk" download="FloLite-Mobile-v5.0.apk" class="web-apk-mini-btn">📱 Mobil APK</a>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Device Limit Reached Modal -->
-  <div id="web-device-limit-overlay" class="web-gate-overlay hidden" style="z-index:10050;">
-    <div class="web-gate-card" style="grid-template-columns:1fr;max-width:520px;">
+  <main class="container">
+    <section class="hero-note">
       <div>
-        <h2 class="web-gate-title">⚠️ Limită de Dispozitive Atinsă</h2>
-        <p id="web-limit-sub" class="web-gate-sub">Ai atins limita de dispozitive simultane pentru pachetul tău. Deconectează un dispozitiv mai jos pentru a face loc acestuia:</p>
-        <div id="web-limit-devices-list" class="web-devices-list" style="margin-bottom:14px;"></div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <a id="web-limit-upgrade-link" href="/pay" class="web-gate-btn web-gate-btn-primary">⬆️ Upgrade la Family (5 dispozitive)</a>
-          <button id="btn-web-limit-cancel" type="button" class="web-gate-btn web-gate-btn-sec">Închide</button>
-        </div>
+        <h1>Portal Conturi Unificate (#FLO) &amp; Descărcare Aplicații</h1>
+        <p>Creează sau administrează contul tău <strong>Flo Lite TV</strong>, conectează până la <strong>5 dispozitive</strong> (Smart TV &amp; Telefon Android), asociază televizorul cu codul scurt și descarcă aplicațiile dedicate.</p>
       </div>
-    </div>
-  </div>
+      <a href="/pay" class="btn btn-primary">💳 Activează / Prelungește</a>
+    </section>
 
-  <script src="/vendor/mux.min.js" defer></script>
-  <script src="/vendor/shaka-player.compiled.js" defer></script>
-  <script src="/vendor/hls.min.js" defer></script>
-  <script src="/vendor/mpegts.min.js" defer></script>
-  <script src="/vendor/qr.js" defer></script>
-  <script src="/web-player.js?v=545" defer></script>
+    <div class="portal-grid">
+      <!-- Left: Account Management -->
+      <section class="card">
+        <div class="card-title">👤 Contul Meu Flo Lite TV</div>
+        <div class="card-sub">Trial 48h gratuit pe TV &amp; Mobil • Sincronizare Cloud (Favorite, Continuă vizionarea, PIN Parental).</div>
+
+        <div id="portal-banner" class="banner hidden"></div>
+
+        <!-- Signed-in Account Box -->
+        <div id="account-summary" class="acc-box hidden">
+          <div class="acc-top">
+            <div>
+              <div style="font-size:11px;color:var(--muted);text-transform:uppercase;">Cod Cont Unificat</div>
+              <div id="acc-code" class="acc-code">#FLO----</div>
+            </div>
+            <span id="acc-badge" class="badge trial">TRIAL</span>
+          </div>
+          <div class="acc-meta">
+            <div>Utilizator: <strong id="acc-ident">--</strong></div>
+            <div>Pachet: <strong id="acc-plan">--</strong> • Valabilitate: <strong id="acc-expiry">--</strong></div>
+          </div>
+          <div class="acc-actions">
+            <a id="btn-acc-pay" href="/pay" class="btn btn-primary" style="padding:8px 14px;font-size:13px;">💳 Plată / Prelungire</a>
+            <button id="btn-acc-refresh" type="button" class="btn btn-secondary" style="padding:8px 12px;font-size:13px;">↻ Actualizează</button>
+            <button id="btn-acc-logout" type="button" class="btn btn-secondary" style="padding:8px 12px;font-size:13px;">Ieși din cont</button>
+          </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs">
+          <button type="button" class="tab-btn active" data-tab="login">🔑 Autentificare</button>
+          <button type="button" class="tab-btn" data-tab="register">✨ Creează Cont Nou</button>
+          <button type="button" class="tab-btn" data-tab="devices">📱 Dispozitive</button>
+          <button type="button" class="tab-btn" data-tab="linktv">📺 Conectare TV</button>
+          <button type="button" class="tab-btn" data-tab="parental">🔒 PIN 18+</button>
+        </div>
+
+        <!-- Tab: Login / Register -->
+        <div id="panel-auth">
+          <div class="form-group">
+            <label for="auth-ident">Email, Utilizator sau Cod Cont (#FLOxxxx)</label>
+            <input id="auth-ident" class="inp" type="text" maxlength="80" placeholder="ex: ion@gmail.com sau FLO1043">
+          </div>
+          <div class="form-group">
+            <label for="auth-pin">PIN numeric (4–6 cifre)</label>
+            <input id="auth-pin" class="inp" type="password" inputmode="numeric" maxlength="6" placeholder="••••">
+          </div>
+          <button id="btn-auth-submit" type="button" class="btn btn-primary btn-full">🔑 Intră în Cont</button>
+        </div>
+
+        <!-- Tab: Devices -->
+        <div id="panel-devices" class="hidden">
+          <div id="devices-counter" style="font-size:13px;color:var(--cyan);font-weight:700;margin-bottom:10px;">Conectează-te pentru a vedea dispozitivele (max 5).</div>
+          <div id="devices-list" class="dev-list"></div>
+        </div>
+
+        <!-- Tab: Link TV -->
+        <div id="panel-linktv" class="hidden">
+          <p class="card-sub" style="margin-bottom:10px;">Introdu codul afișat pe ecranul televizorului (ex: <strong>FLO-842</strong>) pentru a conecta TV-ul la contul tău:</p>
+          <div class="form-group">
+            <input id="linktv-code" class="inp" type="text" maxlength="8" placeholder="FLO-842" style="text-align:center;font-size:20px;font-weight:800;letter-spacing:2px;text-transform:uppercase;">
+          </div>
+          <button id="btn-linktv-submit" type="button" class="btn btn-primary btn-full">📺 Conectează Televizorul</button>
+        </div>
+
+        <!-- Tab: Parental PIN 18+ -->
+        <div id="panel-parental" class="hidden">
+          <p class="card-sub" style="margin-bottom:10px;">Setează starea conținutului 18+ și PIN-ul parental (default <strong>0000</strong>) sincronizate în cloud pentru TV &amp; Telefon:</p>
+          <div class="form-group">
+            <label for="parental-pin-input">PIN Parental nou (exact 4 cifre)</label>
+            <div class="parental-row">
+              <input id="parental-pin-input" class="inp" type="password" inputmode="numeric" maxlength="4" placeholder="0000" style="max-width:140px;">
+              <label style="display:flex;align-items:center;gap:6px;margin:0;font-size:13px;cursor:pointer;">
+                <input id="parental-unlocked-chk" type="checkbox"> Deblochează 18+ pe cont
+              </label>
+            </div>
+          </div>
+          <button id="btn-parental-save" type="button" class="btn btn-primary btn-full">💾 Salvează PIN Parental în Cloud</button>
+        </div>
+
+        <!-- Voucher Activation -->
+        <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border);">
+          <label for="voucher-input" style="display:block;font-size:12px;font-weight:700;color:#cbd5e1;">🎟️ Activare Cod Voucher</label>
+          <div class="voucher-row">
+            <input id="voucher-input" class="inp" type="text" maxlength="24" placeholder="FLO5-XXXX-XXXX">
+            <button id="btn-voucher-redeem" type="button" class="btn btn-secondary">Activează</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Download Apps & Pricing -->
+      <aside style="display:flex;flex-direction:column;gap:20px;">
+        <section class="card">
+          <div class="card-title">📲 Descarcă Aplicațiile</div>
+          <div class="card-sub">Redare directă HD/4K și Filme &amp; Seriale fără limitări de browser.</div>
+
+          <div class="dl-card">
+            <h3><span>📺 Flo Lite Android TV</span> <span id="ver-tv" class="dl-ver">v5.4.0-TV</span></h3>
+            <p id="chg-tv">Pentru Smart TV, TV Box Android &amp; Nvidia Shield. Navigare completă din telecomandă.</p>
+            <a href="/FloLite-TV-v5.0.apk" download="FloLite-TV-v5.0.apk" class="btn btn-primary btn-full">⬇ Descarcă FloLite-TV-v5.0.apk</a>
+          </div>
+
+          <div class="dl-card" style="margin-bottom:0;">
+            <h3><span>📱 Flo Lite Android Mobil</span> <span id="ver-mobile" class="dl-ver">v5.4.2-Mobile</span></h3>
+            <p id="chg-mobile">Pentru Telefoane &amp; Tablete Android. Chromecast, PIP, Fullscreen 16:9 &amp; Cloud Sync.</p>
+            <a href="/FloLite-Mobile-v5.0.apk" download="FloLite-Mobile-v5.0.apk" class="btn btn-primary btn-full">⬇ Descarcă FloLite-Mobile-v5.0.apk</a>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-title">💳 Pachete Abonament</div>
+          <div class="card-sub">Un singur cont pe toate dispozitivele tale.</div>
+          <div class="pricing-list">
+            <div class="pricing-item"><span>Trial Gratuit</span><strong>48 ore • 5 dispozitive</strong></div>
+            <div class="pricing-item"><span>Pachet Solo</span><strong>19 lei / lună (1 dev)</strong></div>
+            <div class="pricing-item"><span>Pachet Family</span><strong>29 lei / lună (5 dev)</strong></div>
+            <div class="pricing-item" style="border:1px solid rgba(0,229,255,0.35);"><span>Cod Promo <b>FONDATOR</b></span><strong style="color:var(--cyan);">19 lei / lună (5 dev)</strong></div>
+          </div>
+          <a href="/pay" class="btn btn-secondary btn-full" style="margin-top:14px;">Mergi la Pagina de Plată →</a>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script src="/portal.js?v=550" defer></script>
 </body>
 </html>

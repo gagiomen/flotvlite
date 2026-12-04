@@ -12,7 +12,7 @@
     "changelog": "Audio & Stream Engine TV-Parity: reparat LocalStreamProxy (fără dublu-GET pe tokeni și fără corupere piste audio #EXT-X-MEDIA), AudioAttributes + focus media, detectare piste ADTS/TS (chunkless=false), failover HTTPS->Proxy și auto-comutare server la codec audio incompatibil + Fullscreen 16:9 & Back în Filme."
   },
   "web": {
-    "versionName": "5.4.4-Web"
+    "versionName": "5.5.0-Portal"
   },
   "updated_at": "2026-12-04"
 }
