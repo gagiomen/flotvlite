@@ -158,3 +158,19 @@ CREATE TABLE IF NOT EXISTS ip_trial_locks (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id TEXT PRIMARY KEY,
+  account_id TEXT,
+  account_code TEXT,
+  author_name TEXT NOT NULL,
+  plan_badge TEXT NOT NULL DEFAULT 'Trial',
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  is_pinned INTEGER NOT NULL DEFAULT 0,
+  message TEXT NOT NULL,
+  ip_hash TEXT,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_created ON chat_messages(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_chat_pinned ON chat_messages(is_pinned, created_at DESC);

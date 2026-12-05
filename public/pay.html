@@ -184,6 +184,14 @@
       height: 108px;
       flex-shrink: 0;
     }
+    @media (max-width: 767px) {
+      .qr-box { display: none; }
+    }
+    @media (max-width: 420px) {
+      .plans-grid { grid-template-columns: 1fr; }
+      .durations-grid { grid-template-columns: 1fr; }
+      .id-highlight { flex-direction: column; align-items: flex-start; }
+    }
   </style>
 </head>
 <body>

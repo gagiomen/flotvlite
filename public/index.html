@@ -3,487 +3,614 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Flo Lite TV • Portal Conturi &amp; Aplicații</title>
+  <title>FloLite TV • Televiziune Live, Filme, Seriale &amp; Desene Animate</title>
+  <meta name="description" content="Sute de canale HD/4K, colecții dedicate pentru copii și filme la cerere pe Android TV și Telefon. Începe gratuit timp de 48 de ore, fără card bancar.">
   <link rel="icon" type="image/png" href="/logos/acasa4k.png">
-  <style>
-    :root {
-      --bg: #070b14;
-      --bg2: #0d1526;
-      --card: rgba(16, 25, 43, 0.86);
-      --border: rgba(255, 255, 255, 0.12);
-      --cyan: #00e5ff;
-      --cyan-dark: #0ea5e9;
-      --green: #22c55e;
-      --amber: #f59e0b;
-      --red: #ef4444;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-    body {
-      min-height: 100dvh;
-      background: radial-gradient(ellipse at top center, #132547 0%, var(--bg) 62%);
-      color: var(--text);
-      line-height: 1.5;
-    }
-    a { color: inherit; text-decoration: none; }
-    .hidden { display: none !important; }
-
-    /* Header */
-    .top-bar {
-      position: sticky;
-      top: 0;
-      z-index: 50;
-      background: rgba(7, 11, 20, 0.88);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border-bottom: 1px solid var(--border);
-      padding: 12px 20px;
-    }
-    .top-bar-inner {
-      max-width: 1080px;
-      margin: 0 auto;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-    .brand-left {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-weight: 800;
-      font-size: 20px;
-      letter-spacing: -0.3px;
-    }
-    .brand span.accent { color: var(--cyan); }
-    .apk-header-group {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .btn-apk-top {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      height: 34px;
-      padding: 0 13px;
-      border-radius: 10px;
-      font-size: 13px;
-      font-weight: 800;
-      background: linear-gradient(135deg, #00e5ff 0%, #0ea5e9 100%);
-      color: #04121f;
-      box-shadow: 0 2px 12px rgba(0, 229, 255, 0.25);
-      transition: transform 0.15s ease, filter 0.15s ease;
-    }
-    .btn-apk-top:hover { filter: brightness(1.08); transform: translateY(-1px); }
-    .top-links {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .btn-ghost {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      height: 34px;
-      padding: 0 12px;
-      border-radius: 10px;
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--text);
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid var(--border);
-      cursor: pointer;
-    }
-    .btn-ghost:hover { border-color: var(--cyan); color: var(--cyan); }
-
-    /* Container */
-    .container {
-      max-width: 1080px;
-      margin: 0 auto;
-      padding: 24px 16px 48px;
-      display: flex;
-      flex-direction: column;
-      gap: 22px;
-    }
-
-    .hero-note {
-      background: rgba(0, 229, 255, 0.08);
-      border: 1px solid rgba(0, 229, 255, 0.26);
-      border-radius: 16px;
-      padding: 16px 20px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
-    }
-    .hero-note h1 { font-size: 20px; font-weight: 800; margin-bottom: 4px; }
-    .hero-note p { font-size: 13.5px; color: #cbd5e1; max-width: 680px; }
-
-    /* Grid */
-    .portal-grid {
-      display: grid;
-      grid-template-columns: 1.15fr 0.85fr;
-      gap: 20px;
-      align-items: start;
-    }
-    @media (max-width: 860px) {
-      .portal-grid { grid-template-columns: 1fr; }
-    }
-
-    .card {
-      background: var(--card);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 22px;
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
-    }
-    .card-title {
-      font-size: 18px;
-      font-weight: 800;
-      margin-bottom: 6px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .card-sub {
-      font-size: 13px;
-      color: var(--muted);
-      margin-bottom: 16px;
-    }
-
-    /* Tabs */
-    .tabs {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-      margin-bottom: 16px;
-    }
-    .tab-btn {
-      padding: 8px 13px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.04);
-      color: var(--muted);
-      font-size: 13px;
-      font-weight: 700;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-    .tab-btn:hover { color: #fff; border-color: rgba(255, 255, 255, 0.25); }
-    .tab-btn.active {
-      background: rgba(0, 229, 255, 0.16);
-      border-color: var(--cyan);
-      color: var(--cyan);
-    }
-
-    /* Forms & Inputs */
-    .form-group { margin-bottom: 12px; }
-    .form-group label {
-      display: block;
-      font-size: 12px;
-      font-weight: 600;
-      color: #cbd5e1;
-      margin-bottom: 5px;
-    }
-    input.inp {
-      width: 100%;
-      background: rgba(7, 11, 20, 0.85);
-      border: 1px solid var(--border);
-      color: #fff;
-      padding: 11px 13px;
-      border-radius: 11px;
-      font-size: 14px;
-      outline: none;
-    }
-    input.inp:focus { border-color: var(--cyan); }
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      border: none;
-      border-radius: 11px;
-      padding: 11px 16px;
-      font-size: 14px;
-      font-weight: 700;
-      cursor: pointer;
-      transition: opacity 0.15s ease, transform 0.12s ease;
-    }
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-primary { background: linear-gradient(135deg, #00e5ff 0%, #0ea5e9 100%); color: #04121f; }
-    .btn-secondary { background: rgba(255, 255, 255, 0.08); color: #fff; border: 1px solid var(--border); }
-    .btn-danger { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45); padding: 6px 11px; font-size: 12px; }
-    .btn-full { width: 100%; }
-
-    /* Account Summary Box */
-    .acc-box {
-      background: rgba(7, 11, 20, 0.72);
-      border: 1px solid rgba(0, 229, 255, 0.25);
-      border-radius: 14px;
-      padding: 15px;
-      margin-bottom: 16px;
-    }
-    .acc-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-bottom: 10px;
-    }
-    .acc-code {
-      font-size: 22px;
-      font-weight: 900;
-      color: var(--cyan);
-      letter-spacing: 0.5px;
-    }
-    .badge {
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 800;
-      text-transform: uppercase;
-    }
-    .badge.active { background: rgba(34, 197, 94, 0.2); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.45); }
-    .badge.trial { background: rgba(245, 158, 11, 0.2); color: #fde047; border: 1px solid rgba(245, 158, 11, 0.45); }
-    .badge.expired { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45); }
-    .acc-meta { font-size: 13px; color: #cbd5e1; display: flex; flex-direction: column; gap: 3px; }
-    .acc-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-
-    /* Banner */
-    .banner {
-      padding: 11px 14px;
-      border-radius: 11px;
-      font-size: 13px;
-      margin-bottom: 14px;
-      line-height: 1.45;
-    }
-    .banner.ok { background: rgba(34, 197, 94, 0.16); border: 1px solid rgba(34, 197, 94, 0.45); color: #bbf7d0; }
-    .banner.err { background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.45); color: #fecaca; }
-    .banner.info { background: rgba(0, 229, 255, 0.12); border: 1px solid rgba(0, 229, 255, 0.35); color: #cffafe; }
-
-    /* Devices */
-    .dev-list { display: flex; flex-direction: column; gap: 8px; }
-    .dev-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 10px 12px;
-      background: rgba(7, 11, 20, 0.72);
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      font-size: 13px;
-    }
-
-    /* Downloads */
-    .dl-card {
-      background: rgba(7, 11, 20, 0.72);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 15px;
-      margin-bottom: 12px;
-    }
-    .dl-card h3 { font-size: 15px; font-weight: 800; margin-bottom: 4px; display: flex; align-items: center; justify-content: space-between; }
-    .dl-ver { font-size: 11px; color: var(--cyan); background: rgba(0, 229, 255, 0.14); padding: 2px 8px; border-radius: 999px; }
-    .dl-card p { font-size: 12.5px; color: var(--muted); margin-bottom: 11px; }
-
-    .voucher-row { display: flex; gap: 8px; margin-top: 12px; }
-    .voucher-row input { flex: 1; }
-    .parental-row {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-      flex-wrap: wrap;
-      margin-top: 10px;
-    }
-    .pricing-list {
-      margin-top: 10px;
-      font-size: 13px;
-      color: #cbd5e1;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .pricing-item {
-      display: flex;
-      justify-content: space-between;
-      padding: 8px 10px;
-      background: rgba(255, 255, 255, 0.04);
-      border-radius: 9px;
-    }
-    @media (max-width: 560px) {
-      .apk-prefix { display: none; }
-      .top-bar { padding: 10px 12px; }
-    }
-  </style>
+  <link rel="stylesheet" href="/styles.css?v=600">
 </head>
-<body>
-  <header class="top-bar">
-    <div class="top-bar-inner">
-      <div class="brand-left">
-        <a href="/" class="brand">
-          <span>📺</span>
-          <span>Flo<span class="accent">Lite</span> TV</span>
+<body id="top">
+  <!-- 1. Header Curat & Sticky -->
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="#top" class="brand" aria-label="FloLite TV Acasă">
+        <span class="brand-mark">📺</span>
+        <span>Flo<span class="accent">Lite</span> TV</span>
+      </a>
+
+      <div class="header-right">
+        <nav class="nav-links" aria-label="Navigare principală">
+          <a href="#functii" class="nav-link">Funcții</a>
+          <a href="#pachete" class="nav-link">Pachete</a>
+          <a href="#descarca" class="nav-link">Descarcă</a>
+          <a href="#comunitate" class="nav-link">Chat Comunitate</a>
+        </nav>
+
+        <a id="nav-account-btn" href="#portal" class="btn btn-primary btn-account-cta">
+          👤 Contul Meu (<span id="nav-acc-code">#FLO</span>)
         </a>
-        <div class="apk-header-group">
-          <a href="/FloLite-TV-v5.0.apk" download="FloLite-TV-v5.0.apk" class="btn-apk-top">📺 <span class="apk-prefix">Descarcă </span>TV APK</a>
-          <a href="/FloLite-Mobile-v5.0.apk" download="FloLite-Mobile-v5.0.apk" class="btn-apk-top">📱 <span class="apk-prefix">Descarcă </span>Mobil APK</a>
-        </div>
-      </div>
-      <div class="top-links">
-        <a href="/link" class="btn-ghost">📺 Conectare TV</a>
-        <a href="/pay" class="btn-ghost">💳 Abonament</a>
+
+        <button id="mobile-menu-btn" type="button" class="mobile-menu-btn" aria-label="Deschide meniul" aria-expanded="false">☰</button>
       </div>
     </div>
+
+    <nav id="mobile-nav-drawer" class="mobile-nav-drawer" aria-label="Meniu mobil">
+      <a href="#functii" class="nav-link mobile-nav-item">Funcții</a>
+      <a href="#pachete" class="nav-link mobile-nav-item">Pachete</a>
+      <a href="#descarca" class="nav-link mobile-nav-item">Descarcă</a>
+      <a href="#comunitate" class="nav-link mobile-nav-item">Chat Comunitate</a>
+    </nav>
   </header>
 
-  <main class="container">
-    <section class="hero-note">
-      <div>
-        <h1>Portal Conturi Unificate (#FLO) &amp; Descărcare Aplicații</h1>
-        <p>Creează sau administrează contul tău <strong>Flo Lite TV</strong>, conectează până la <strong>5 dispozitive</strong> (Smart TV &amp; Telefon Android), asociază televizorul cu codul scurt și descarcă aplicațiile dedicate.</p>
+  <main>
+    <!-- 2. Secțiunea Hero (Impact Comercial) -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="section-eyebrow">✨ Android TV • Smart TV • Telefon &amp; Tabletă</div>
+          <h1 class="hero-title">
+            Televiziune Live, Filme, Seriale și Desene Animate.
+            <span class="grad">Totul într-o singură aplicație.</span>
+          </h1>
+          <p class="hero-subtitle">
+            Sute de canale HD/4K, colecții dedicate pentru copii și filme la cerere pe Android TV și Telefon. Începe gratuit timp de 48 de ore, fără card bancar.
+          </p>
+          <div class="hero-ctas">
+            <a href="#descarca" class="btn btn-primary">🚀 Descarcă Aplicația (Android TV &amp; Mobil)</a>
+            <a href="#portal" class="btn btn-secondary">💳 Activează / Contul Meu</a>
+          </div>
+          <div class="trust-row">
+            <div class="trust-item"><span class="check">✓</span> 48h Trial Gratuit</div>
+            <div class="trust-item"><span class="check">✓</span> Fără card bancar</div>
+            <div class="trust-item"><span class="check">✓</span> Până la 5 dispozitive</div>
+            <div class="trust-item"><span class="check">✓</span> Sincronizare Cloud</div>
+          </div>
+        </div>
+
+        <aside class="glass-card hero-showcase" aria-label="Prezentare conținut FloLite TV">
+          <div class="showcase-top">
+            <span style="font-weight:800;font-size:14.5px;">📺 Selecție Live &amp; La Cerere</span>
+            <span class="live-pill"><span class="live-dot"></span> HD &amp; 4K</span>
+          </div>
+
+          <div class="showcase-channels">
+            <div class="ch-tile"><img src="/logos/ProTV266.png" alt="PRO TV" loading="lazy"><span>PRO TV</span></div>
+            <div class="ch-tile"><img src="/logos/digi4k.png" alt="Digi 4K" loading="lazy"><span>Digi 4K</span></div>
+            <div class="ch-tile"><img src="/logos/HBO183.png" alt="HBO" loading="lazy"><span>HBO</span></div>
+            <div class="ch-tile"><img src="/logos/eurosport4k.png" alt="Eurosport 4K" loading="lazy"><span>Eurosport 4K</span></div>
+            <div class="ch-tile"><img src="/logos/cartoonix.png" alt="Cartoonix" loading="lazy"><span>Cartoonix</span></div>
+            <div class="ch-tile"><img src="/logos/Cinemaraton642.png" alt="Cinemaraton" loading="lazy"><span>Cinemaraton</span></div>
+            <div class="ch-tile"><img src="/logos/NatGeo047.png" alt="National Geographic" loading="lazy"><span>Nat Geo</span></div>
+            <div class="ch-tile"><img src="/logos/acasa4k.png" alt="Acasă" loading="lazy"><span>Acasă</span></div>
+          </div>
+
+          <div class="showcase-stats">
+            <div class="stat-pill">
+              <strong>48 Ore</strong>
+              <span>Test Gratuit</span>
+            </div>
+            <div class="stat-pill">
+              <strong>5 Ecrane</strong>
+              <span>TV &amp; Mobil</span>
+            </div>
+            <div class="stat-pill">
+              <strong>1 Minut</strong>
+              <span>Instalare Rapidă</span>
+            </div>
+          </div>
+        </aside>
       </div>
-      <a href="/pay" class="btn btn-primary">💳 Activează / Prelungește</a>
     </section>
 
-    <div class="portal-grid">
-      <!-- Left: Account Management -->
-      <section class="card">
-        <div class="card-title">👤 Contul Meu Flo Lite TV</div>
-        <div class="card-sub">Trial 48h gratuit pe TV &amp; Mobil • Sincronizare Cloud (Favorite, Continuă vizionarea, PIN Parental).</div>
+    <!-- 3. Secțiunea de Beneficii -->
+    <section id="functii" class="section-pad">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-eyebrow">⭐ Experiență completă pentru toată familia</div>
+          <h2>Tot divertismentul preferat, organizat simplu</h2>
+          <p>Conceput pentru confort pe televizorul din sufragerie și flexibilitate pe telefon, cu un singur cont unificat.</p>
+        </div>
 
-        <div id="portal-banner" class="banner hidden"></div>
+        <div class="benefits-grid">
+          <article class="glass-card benefit-card">
+            <div class="benefit-icon">📺</div>
+            <h3>Sute de Canale TV &amp; Radio</h3>
+            <p>Posturi românești și internaționale HD/4K, ghid TV (EPG) integrat și schimbare instantanee.</p>
+          </article>
 
-        <!-- Signed-in Account Box -->
-        <div id="account-summary" class="acc-box hidden">
-          <div class="acc-top">
+          <article class="glass-card benefit-card">
+            <div class="benefit-icon">🎬</div>
+            <h3>Filme, Seriale &amp; Hub-uri Dedicate</h3>
+            <p>Filme și seriale cu subtitrare în română, plus secțiuni dedicate pentru desene animate (Cartoonix) și filme românești.</p>
+          </article>
+
+          <article class="glass-card benefit-card">
+            <div class="benefit-icon">☁️</div>
+            <h3>Până la 5 Dispozitive + Cloud Sync</h3>
+            <p>Un singur cont pentru toată familia (TV în sufragerie, dormitor și telefoane), cu favoritele și progresul sincronizate automat.</p>
+          </article>
+
+          <article class="glass-card benefit-card">
+            <div class="benefit-icon">⚡</div>
+            <h3>Instalare Simplă în 1 Minut</h3>
+            <p>Fără setări complicate sau liste externe; conectezi televizorul instant scanând codul QR sau cu codul scurt.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Secțiunea de Descărcare -->
+    <section id="descarca" class="section-pad">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-eyebrow">📲 Descărcare Directă APK</div>
+          <h2>Aplicația FloLite pentru TV și Telefon</h2>
+          <p>Descarcă gratuit aplicația oficială pe dispozitivul tău Android. Beneficiezi automat de 48 de ore de probă.</p>
+        </div>
+
+        <div class="downloads-grid">
+          <article class="glass-card dl-card">
             <div>
-              <div style="font-size:11px;color:var(--muted);text-transform:uppercase;">Cod Cont Unificat</div>
-              <div id="acc-code" class="acc-code">#FLO----</div>
+              <div class="dl-card-head">
+                <div class="dl-title-wrap">
+                  <div class="dl-icon">📺</div>
+                  <div>
+                    <h3>Flo Lite pentru Android TV</h3>
+                  </div>
+                </div>
+                <span id="ver-tv" class="ver-badge">v5.4</span>
+              </div>
+              <p class="dl-desc" style="margin-top:14px;">
+                Optimizat pentru telecomandă, Smart TV și TV Box Android. Bucură-te de canale live, ghid TV și filme pe ecran mare, cu conectare instantă prin cod scurt.
+              </p>
             </div>
-            <span id="acc-badge" class="badge trial">TRIAL</span>
-          </div>
-          <div class="acc-meta">
-            <div>Utilizator: <strong id="acc-ident">--</strong></div>
-            <div>Pachet: <strong id="acc-plan">--</strong> • Valabilitate: <strong id="acc-expiry">--</strong></div>
-          </div>
-          <div class="acc-actions">
-            <a id="btn-acc-pay" href="/pay" class="btn btn-primary" style="padding:8px 14px;font-size:13px;">💳 Plată / Prelungire</a>
-            <button id="btn-acc-refresh" type="button" class="btn btn-secondary" style="padding:8px 12px;font-size:13px;">↻ Actualizează</button>
-            <button id="btn-acc-logout" type="button" class="btn btn-secondary" style="padding:8px 12px;font-size:13px;">Ieși din cont</button>
-          </div>
+            <div>
+              <div class="dl-meta" style="margin-bottom:14px;">
+                <span>✓ Smart TV &amp; TV Box</span>
+                <span>✓ Control din telecomandă</span>
+                <span>✓ Conectare cu cod QR / scurt</span>
+              </div>
+              <a href="/FloLite-TV-v5.0.apk" download="FloLite-TV-v5.0.apk" class="btn btn-primary btn-full">
+                ⬇ Descarcă FloLite-TV
+              </a>
+            </div>
+          </article>
+
+          <article class="glass-card dl-card">
+            <div>
+              <div class="dl-card-head">
+                <div class="dl-title-wrap">
+                  <div class="dl-icon">📱</div>
+                  <div>
+                    <h3>Flo Lite pentru Android Mobil</h3>
+                  </div>
+                </div>
+                <span id="ver-mobile" class="ver-badge">v5.5</span>
+              </div>
+              <p class="dl-desc" style="margin-top:14px;">
+                Vizionare oriunde pe telefon sau tabletă Android. Favoritele, lista de filme și minutul la care ai rămas se sincronizează automat cu televizorul tău.
+              </p>
+            </div>
+            <div>
+              <div class="dl-meta" style="margin-bottom:14px;">
+                <span>✓ Telefoane &amp; Tablete</span>
+                <span>✓ Sincronizare Cloud</span>
+                <span>✓ Control Parental 18+</span>
+              </div>
+              <a href="/FloLite-Mobile-v5.0.apk" download="FloLite-Mobile-v5.0.apk" class="btn btn-primary btn-full">
+                ⬇ Descarcă FloLite-Mobile
+              </a>
+            </div>
+          </article>
         </div>
 
-        <!-- Tabs -->
-        <div class="tabs">
-          <button type="button" class="tab-btn active" data-tab="login">🔑 Autentificare</button>
-          <button type="button" class="tab-btn" data-tab="register">✨ Creează Cont Nou</button>
-          <button type="button" class="tab-btn" data-tab="devices">📱 Dispozitive</button>
-          <button type="button" class="tab-btn" data-tab="linktv">📺 Conectare TV</button>
-          <button type="button" class="tab-btn" data-tab="parental">🔒 PIN 18+</button>
+        <p class="dl-footnote">
+          💡 După instalare, conectezi aplicația în câteva secunde folosind contul tău unificat <strong>#FLO</strong> din portalul de mai jos.
+        </p>
+      </div>
+    </section>
+
+    <!-- 5. Secțiunea de Prețuri & Portalul Unificat de Cont -->
+    <section id="pachete" class="section-pad">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-eyebrow">💳 Pachete Simple &amp; Transparente</div>
+          <h2>Alege planul potrivit pentru tine</h2>
+          <p>Începi cu 48 de ore gratuit, fără card bancar. Abonamentele plătite se adaugă peste timpul rămas.</p>
         </div>
 
-        <!-- Tab: Login / Register -->
-        <div id="panel-auth">
-          <div class="form-group">
-            <label for="auth-ident">Email, Utilizator sau Cod Cont (#FLOxxxx)</label>
-            <input id="auth-ident" class="inp" type="text" maxlength="80" placeholder="ex: ion@gmail.com sau FLO1043">
+        <!-- Pricing Comparison Cards -->
+        <div class="pricing-grid">
+          <article class="glass-card price-card">
+            <div>
+              <div class="price-name">🎁 Trial Gratuit</div>
+              <div class="price-amount">0 lei <span>/ 48 ore</span></div>
+              <p style="font-size:13px;color:var(--muted);margin:8px 0 16px;">Testezi tot conținutul fără obligații.</p>
+              <ul class="price-features">
+                <li><span class="ic">✓</span> <strong>5 dispozitive</strong> + Cloud Sync</li>
+                <li><span class="ic">✓</span> Toate canalele HD/4K, Filme &amp; Desene</li>
+                <li><span class="ic">✓</span> Fără card bancar — pornește la prima redare</li>
+              </ul>
+            </div>
+            <button type="button" class="btn btn-secondary btn-full pricing-pick-btn" data-action="trial">
+              ✨ Începe Trial Gratuit
+            </button>
+          </article>
+
+          <article class="glass-card price-card">
+            <div>
+              <div class="price-name">👤 Pachet Solo</div>
+              <div class="price-amount">19 lei <span>/ lună</span></div>
+              <p style="font-size:13px;color:var(--muted);margin:8px 0 16px;">Ideal pentru un singur televizor sau telefon.</p>
+              <ul class="price-features">
+                <li><span class="ic">✓</span> <strong>1 dispozitiv</strong> activ</li>
+                <li><span class="ic">✓</span> Televiziune Live, Radio, Filme &amp; Seriale</li>
+                <li><span class="ic">✓</span> Reduceri pe termen lung: <strong>49 lei / 3 luni</strong> • <strong>169 lei / 12 luni</strong></li>
+              </ul>
+            </div>
+            <button type="button" class="btn btn-secondary btn-full pricing-pick-btn" data-action="plan" data-plan="solo">
+              💳 Alege Pachet Solo
+            </button>
+          </article>
+
+          <article class="glass-card price-card featured">
+            <span class="rec-badge">Recomandat</span>
+            <div>
+              <div class="price-name">👨‍👩‍👧‍👦 Pachet Family</div>
+              <div class="price-amount">29 lei <span>/ lună</span></div>
+              <p style="font-size:13px;color:var(--soft);margin:8px 0 16px;">Un singur cont pentru toată casa și telefon.</p>
+              <ul class="price-features">
+                <li><span class="ic">✓</span> <strong>5 dispozitive</strong> simultan + Cloud Sync</li>
+                <li><span class="ic">✓</span> Reduceri: <strong>75 lei / 3 luni</strong> • <strong>139 lei / 6 luni</strong> • <strong>249 lei / 12 luni</strong></li>
+                <li><span class="ic">✓</span> Favorite, Continuă vizionarea &amp; PIN 18+</li>
+              </ul>
+              <div class="promo-callout" style="margin-top:14px;">
+                🌟 <strong>Cod Promo FONDATOR:</strong> activează Pachetul Family cu doar <strong>19 lei / lună</strong>!
+              </div>
+            </div>
+            <button type="button" class="btn btn-primary btn-full pricing-pick-btn" data-action="plan" data-plan="family">
+              🚀 Alege Pachet Family
+            </button>
+          </article>
+        </div>
+
+        <!-- Unified Account & Payment Portal (#FLOxxxx) -->
+        <div id="portal" class="glass-card portal-shell">
+          <div class="portal-header">
+            <div>
+              <h3>👤 Portal Unificat Cont &amp; Plăți (<span style="color:var(--cyan);">#FLO</span>)</h3>
+              <p>Autentificare, administrare dispozitive (max 5), conectare TV cu cod scurt, PIN 18+, vouchere și plată rapidă.</p>
+            </div>
+            <a href="/pay" class="btn btn-secondary btn-sm">💳 Pagină Plată Dedicată →</a>
           </div>
-          <div class="form-group">
-            <label for="auth-pin">PIN numeric (4–6 cifre)</label>
-            <input id="auth-pin" class="inp" type="password" inputmode="numeric" maxlength="6" placeholder="••••">
-          </div>
-          <button id="btn-auth-submit" type="button" class="btn btn-primary btn-full">🔑 Intră în Cont</button>
-        </div>
 
-        <!-- Tab: Devices -->
-        <div id="panel-devices" class="hidden">
-          <div id="devices-counter" style="font-size:13px;color:var(--cyan);font-weight:700;margin-bottom:10px;">Conectează-te pentru a vedea dispozitivele (max 5).</div>
-          <div id="devices-list" class="dev-list"></div>
-        </div>
+          <div id="portal-banner" class="banner hidden"></div>
 
-        <!-- Tab: Link TV -->
-        <div id="panel-linktv" class="hidden">
-          <p class="card-sub" style="margin-bottom:10px;">Introdu codul afișat pe ecranul televizorului (ex: <strong>FLO-842</strong>) pentru a conecta TV-ul la contul tău:</p>
-          <div class="form-group">
-            <input id="linktv-code" class="inp" type="text" maxlength="8" placeholder="FLO-842" style="text-align:center;font-size:20px;font-weight:800;letter-spacing:2px;text-transform:uppercase;">
-          </div>
-          <button id="btn-linktv-submit" type="button" class="btn btn-primary btn-full">📺 Conectează Televizorul</button>
-        </div>
-
-        <!-- Tab: Parental PIN 18+ -->
-        <div id="panel-parental" class="hidden">
-          <p class="card-sub" style="margin-bottom:10px;">Setează starea conținutului 18+ și PIN-ul parental (default <strong>0000</strong>) sincronizate în cloud pentru TV &amp; Telefon:</p>
-          <div class="form-group">
-            <label for="parental-pin-input">PIN Parental nou (exact 4 cifre)</label>
-            <div class="parental-row">
-              <input id="parental-pin-input" class="inp" type="password" inputmode="numeric" maxlength="4" placeholder="0000" style="max-width:140px;">
-              <label style="display:flex;align-items:center;gap:6px;margin:0;font-size:13px;cursor:pointer;">
-                <input id="parental-unlocked-chk" type="checkbox"> Deblochează 18+ pe cont
-              </label>
+          <!-- Signed-in Account Box -->
+          <div id="account-summary" class="acc-box hidden">
+            <div class="acc-top">
+              <div>
+                <div class="acc-label">Cod Cont Unificat</div>
+                <div id="acc-code" class="acc-code">#FLO----</div>
+              </div>
+              <span id="acc-badge" class="badge trial">TRIAL</span>
+            </div>
+            <div class="acc-meta">
+              <div>Utilizator: <strong id="acc-ident">--</strong></div>
+              <div>Pachet: <strong id="acc-plan">--</strong> • Valabilitate: <strong id="acc-expiry">--</strong></div>
+            </div>
+            <div class="acc-actions">
+              <button id="btn-acc-pay" type="button" class="btn btn-primary btn-sm">💳 Plată / Prelungire</button>
+              <button id="btn-acc-refresh" type="button" class="btn btn-secondary btn-sm">↻ Actualizează</button>
+              <button id="btn-acc-logout" type="button" class="btn btn-secondary btn-sm">Ieși din cont</button>
             </div>
           </div>
-          <button id="btn-parental-save" type="button" class="btn btn-primary btn-full">💾 Salvează PIN Parental în Cloud</button>
-        </div>
 
-        <!-- Voucher Activation -->
-        <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border);">
-          <label for="voucher-input" style="display:block;font-size:12px;font-weight:700;color:#cbd5e1;">🎟️ Activare Cod Voucher</label>
-          <div class="voucher-row">
-            <input id="voucher-input" class="inp" type="text" maxlength="24" placeholder="FLO5-XXXX-XXXX">
-            <button id="btn-voucher-redeem" type="button" class="btn btn-secondary">Activează</button>
+          <!-- Portal Navigation Tabs -->
+          <div class="tabs" role="tablist" aria-label="Funcții cont">
+            <button type="button" class="tab-btn active" data-tab="login">🔑 Autentificare</button>
+            <button type="button" class="tab-btn" data-tab="register">✨ Creează Cont Nou</button>
+            <button type="button" class="tab-btn" data-tab="devices">📱 Dispozitive (max 5)</button>
+            <button type="button" class="tab-btn" data-tab="linktv">📺 Conectare TV</button>
+            <button type="button" class="tab-btn" data-tab="parental">🔒 PIN 18+</button>
+            <button type="button" class="tab-btn" data-tab="pay">💳 Plată / Prelungire</button>
+          </div>
+
+          <div class="portal-grid-inner">
+            <!-- Left Primary Portal Panel -->
+            <div class="portal-panel">
+              <!-- Tab: Login / Register -->
+              <div id="panel-auth">
+                <div class="form-group">
+                  <label for="auth-ident">Email, Utilizator sau Cod Cont (#FLOxxxx)</label>
+                  <input id="auth-ident" class="inp" type="text" maxlength="80" placeholder="ex: ion@gmail.com sau FLO1043">
+                </div>
+                <div class="form-group">
+                  <label for="auth-pin">PIN numeric (4–6 cifre)</label>
+                  <input id="auth-pin" class="inp" type="password" inputmode="numeric" maxlength="6" placeholder="••••">
+                </div>
+                <button id="btn-auth-submit" type="button" class="btn btn-primary btn-full">🔑 Intră în Cont</button>
+
+                <!-- Device limit resolution box (shown on HTTP 409 during login) -->
+                <div id="login-limit-box" class="hidden" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
+                  <div style="font-size:13px;font-weight:700;color:#fde047;margin-bottom:8px;">
+                    ⚠️ Limita de dispozitive a fost atinsă. Deconectează un dispozitiv mai jos și încearcă din nou:
+                  </div>
+                  <div id="login-limit-list" class="dev-list"></div>
+                </div>
+              </div>
+
+              <!-- Tab: Devices -->
+              <div id="panel-devices" class="hidden">
+                <div id="devices-counter" style="font-size:13.5px;color:var(--cyan);font-weight:750;margin-bottom:12px;">
+                  Conectează-te pentru a vedea dispozitivele (max 5).
+                </div>
+                <div id="devices-list" class="dev-list"></div>
+              </div>
+
+              <!-- Tab: Link TV -->
+              <div id="panel-linktv" class="hidden">
+                <p style="font-size:13.5px;color:var(--soft);margin-bottom:12px;">
+                  Deschide aplicația pe televizor și introdu codul scurt afișat pe ecran (ex: <strong>FLO-842</strong>):
+                </p>
+                <div class="form-group">
+                  <input id="linktv-code" class="inp code-input-big" type="text" maxlength="8" placeholder="FLO-842">
+                </div>
+                <button id="btn-linktv-submit" type="button" class="btn btn-primary btn-full">📺 Conectează Televizorul</button>
+
+                <div class="qr-box qr-desktop-only">
+                  <canvas id="linktv-qr-canvas" width="104" height="104"></canvas>
+                  <div class="qr-box-text">
+                    <strong>Scanează de pe telefon</strong>
+                    Dacă ești pe calculator, scanează acest cod QR cu telefonul pentru a deschide rapid pagina de conectare TV.
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tab: Parental PIN 18+ -->
+              <div id="panel-parental" class="hidden">
+                <p style="font-size:13.5px;color:var(--soft);margin-bottom:12px;">
+                  Configurează PIN-ul parental (implicit <strong>0000</strong>) și accesul la conținutul 18+, sincronizate automat pe TV și Telefon:
+                </p>
+                <div class="form-group">
+                  <label for="parental-pin-input">PIN Parental nou (exact 4 cifre)</label>
+                  <div class="parental-row">
+                    <input id="parental-pin-input" class="inp" type="password" inputmode="numeric" maxlength="4" placeholder="0000" style="max-width:140px;">
+                    <label style="display:flex;align-items:center;gap:8px;margin:0;font-size:13.5px;cursor:pointer;">
+                      <input id="parental-unlocked-chk" type="checkbox"> Deblochează 18+ pe cont
+                    </label>
+                  </div>
+                </div>
+                <button id="btn-parental-save" type="button" class="btn btn-primary btn-full">💾 Salvează PIN Parental în Cloud</button>
+              </div>
+
+              <!-- Tab: Payment / Extension -->
+              <div id="panel-pay" class="hidden">
+                <div id="portal-pay-lookup" style="margin-bottom:14px;">
+                  <label for="portal-pay-code-inp" style="display:block;font-size:12px;font-weight:700;color:var(--soft);margin-bottom:6px;">
+                    Cont pentru activare / prelungire (#FLOxxxx sau Email)
+                  </label>
+                  <div class="inline-row">
+                    <input id="portal-pay-code-inp" class="inp" type="text" maxlength="80" placeholder="ex: FLO1043 sau email@...">
+                    <button id="btn-portal-pay-find" type="button" class="btn btn-secondary btn-sm">Caută cont</button>
+                  </div>
+                </div>
+
+                <div id="portal-pay-checkout" class="hidden">
+                  <div id="portal-pay-account-status" style="font-size:13px;color:var(--soft);margin-bottom:12px;"></div>
+
+                  <div class="pay-plans-row">
+                    <button id="p-plan-solo" type="button" class="pay-plan-opt" data-plan="solo">
+                      <div class="pp-title">Pachet Solo</div>
+                      <div class="pp-price">19 lei <span style="font-size:12px;color:var(--muted);font-weight:500;">/ lună</span></div>
+                      <div class="pp-sub">1 dispozitiv activ</div>
+                    </button>
+                    <button id="p-plan-family" type="button" class="pay-plan-opt selected" data-plan="family">
+                      <div class="pp-title">Pachet Family ⭐</div>
+                      <div class="pp-price">29 lei <span style="font-size:12px;color:var(--muted);font-weight:500;">/ lună</span></div>
+                      <div class="pp-sub">5 dispozitive + Cloud Sync</div>
+                    </button>
+                  </div>
+
+                  <div style="font-size:11.5px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:6px;">Durată abonament</div>
+                  <div id="portal-durations-grid" class="pay-durations-grid"></div>
+
+                  <div id="portal-founding-banner" class="banner ok hidden" style="margin-bottom:12px;">
+                    🌟 <strong>Cod FONDATOR activ:</strong> tarif promoțional blocat la <strong>19 lei / lună</strong> pentru <strong>Family (5 dispozitive)</strong>!
+                  </div>
+
+                  <div class="inline-row" style="margin-bottom:10px;">
+                    <input id="portal-promo-input" class="inp upper" type="text" maxlength="24" placeholder="Cod Promo (ex: FONDATOR)">
+                    <button id="btn-portal-apply-promo" type="button" class="btn btn-secondary btn-sm">Aplică Promo</button>
+                  </div>
+
+                  <div class="id-highlight">
+                    <div>
+                      <div style="font-size:11px;color:var(--muted);text-transform:uppercase;">ID Cont pentru descrierea plății</div>
+                      <div id="portal-copy-code-lbl" style="font-size:19px;font-weight:900;color:var(--cyan);">ID: #--</div>
+                    </div>
+                    <button id="btn-portal-copy-id" type="button" class="btn btn-primary btn-sm">📋 Copiază ID</button>
+                  </div>
+
+                  <div style="font-size:13.5px;font-weight:800;margin-bottom:8px;">
+                    Total selectat: <span id="portal-selected-total" style="color:var(--cyan);">29 lei • Family 1 Lună</span>
+                  </div>
+
+                  <div class="pay-buttons-stack">
+                    <a id="btn-portal-revolut" class="btn btn-revolut btn-full" href="https://revolut.me/floringagiu" target="_blank" rel="noopener noreferrer">
+                      💳 Plătește cu Revolut (<span id="portal-rev-amt">29 lei</span>)
+                    </a>
+
+                    <div class="qr-box qr-desktop-only" style="margin-top:4px;">
+                      <canvas id="portal-revolut-qr" width="104" height="104"></canvas>
+                      <div class="qr-box-text">
+                        <strong>Cod QR Revolut</strong>
+                        Scanează cu telefonul și adaugă <b id="portal-qr-hint">#--</b> la descrierea transferului.
+                      </div>
+                    </div>
+
+                    <button id="btn-portal-paypal-api" type="button" class="btn btn-paypal btn-full hidden">
+                      💙 Plătește Automat cu PayPal (<span id="portal-pp-api-amt">29 lei</span>)
+                    </button>
+                    <a id="btn-portal-paypal-me" class="btn btn-paypal btn-full" href="#" target="_blank" rel="noopener noreferrer">
+                      💙 Plătește prin PayPal.me
+                    </a>
+
+                    <div style="padding-top:10px;border-top:1px solid var(--border);margin-top:4px;">
+                      <input id="portal-notify-sender" class="inp" type="text" maxlength="50" placeholder="Opțional: numele tău Revolut / PayPal" style="margin-bottom:8px;">
+                      <button id="btn-portal-notify-paid" type="button" class="btn btn-green btn-full">
+                        ✅ Am efectuat plata – Notifică activarea
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Portal Sidebar: Voucher + Helpful Links -->
+            <aside class="portal-side">
+              <div class="side-box">
+                <h4>🎟️ Activare Cod Voucher</h4>
+                <p>Ai primit un cod preplătit <strong>FLO5-XXXX-XXXX</strong>? Introdu-l aici pentru activare instantă pe contul tău.</p>
+                <div class="inline-row">
+                  <input id="voucher-input" class="inp upper" type="text" maxlength="24" placeholder="FLO5-XXXX-XXXX">
+                  <button id="btn-voucher-redeem" type="button" class="btn btn-primary btn-sm">Activează</button>
+                </div>
+              </div>
+
+              <div class="side-box">
+                <h4>📺 Conectare rapidă pe Smart TV</h4>
+                <p>Deschide aplicația FloLite pe televizor și alege conectarea cu cod scurt, sau folosește linkul dedicat:</p>
+                <a href="/link" class="btn btn-secondary btn-full btn-sm">Deschide Pagina de Conectare TV →</a>
+              </div>
+            </aside>
           </div>
         </div>
-      </section>
+      </div>
+    </section>
 
-      <!-- Right: Download Apps & Pricing -->
-      <aside style="display:flex;flex-direction:column;gap:20px;">
-        <section class="card">
-          <div class="card-title">📲 Descarcă Aplicațiile</div>
-          <div class="card-sub">Redare directă HD/4K și Filme &amp; Seriale fără limitări de browser.</div>
+    <!-- 6. Chat Live Comunitate & Suport Direct -->
+    <section id="comunitate" class="section-pad">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-eyebrow">💬 Comunitate &amp; Suport Direct</div>
+          <h2>Chat Live cu Comunitatea &amp; Fondatorul</h2>
+          <p>Cere recomandări de filme și canale, lasă feedback sau primește ajutor rapid direct de la administrator.</p>
+        </div>
 
-          <div class="dl-card">
-            <h3><span>📺 Flo Lite Android TV</span> <span id="ver-tv" class="dl-ver">v5.4.0-TV</span></h3>
-            <p id="chg-tv">Pentru Smart TV, TV Box Android &amp; Nvidia Shield. Navigare completă din telecomandă.</p>
-            <a href="/FloLite-TV-v5.0.apk" download="FloLite-TV-v5.0.apk" class="btn btn-primary btn-full">⬇ Descarcă FloLite-TV-v5.0.apk</a>
+        <div class="glass-card chat-card">
+          <div class="chat-topbar">
+            <div class="chat-title-group">
+              <h3>💬 Comunitate &amp; Suport Live</h3>
+              <span class="live-pill"><span class="live-dot"></span> Live • Sincronizat</span>
+            </div>
+            <div class="chat-topbar-actions">
+              <button id="chat-admin-toggle-btn" type="button" class="btn btn-secondary btn-sm">👑 Admin</button>
+            </div>
           </div>
 
-          <div class="dl-card" style="margin-bottom:0;">
-            <h3><span>📱 Flo Lite Android Mobil</span> <span id="ver-mobile" class="dl-ver">v5.5.0-Mobile</span></h3>
-            <p id="chg-mobile">Pentru Telefoane &amp; Tablete Android. Decodare FFmpeg/LibVLC, PIP, Cont &amp; Dispozitive (max 5) &amp; Cloud Sync.</p>
-            <a href="/FloLite-Mobile-v5.0.apk" download="FloLite-Mobile-v5.0.apk" class="btn btn-primary btn-full">⬇ Descarcă FloLite-Mobile-v5.0.apk</a>
+          <!-- Subtle Admin Unlock & Pin Bar -->
+          <div id="chat-admin-bar" class="admin-unlock-bar hidden">
+            <input id="chat-admin-key-inp" class="inp" type="password" placeholder="Cheie Admin (ADMIN_SECRET)" style="max-width:240px;padding:8px 11px;">
+            <button id="chat-admin-login-btn" type="button" class="btn btn-primary btn-sm">Activează mod Admin</button>
+            <button id="chat-admin-logout-btn" type="button" class="btn btn-secondary btn-sm hidden">Ieși din mod Admin</button>
+            <span id="chat-admin-status" style="font-size:12px;color:var(--soft);"></span>
           </div>
-        </section>
 
-        <section class="card">
-          <div class="card-title">💳 Pachete Abonament</div>
-          <div class="card-sub">Un singur cont pe toate dispozitivele tale.</div>
-          <div class="pricing-list">
-            <div class="pricing-item"><span>Trial Gratuit</span><strong>48 ore • 5 dispozitive</strong></div>
-            <div class="pricing-item"><span>Pachet Solo</span><strong>19 lei / lună (1 dev)</strong></div>
-            <div class="pricing-item"><span>Pachet Family</span><strong>29 lei / lună (5 dev)</strong></div>
-            <div class="pricing-item" style="border:1px solid rgba(0,229,255,0.35);"><span>Cod Promo <b>FONDATOR</b></span><strong style="color:var(--cyan);">19 lei / lună (5 dev)</strong></div>
+          <!-- Pinned Announcement -->
+          <div id="chat-pinned-main" class="pinned-banner hidden">
+            <div class="pinned-content">
+              <div class="pinned-head">
+                <span>📌 Anunț Fixat</span>
+                <span class="chat-badge admin">👑 Fondator / Admin</span>
+              </div>
+              <div id="chat-pinned-main-text"></div>
+            </div>
+            <button id="chat-unpin-main-btn" type="button" class="chat-mod-btn hidden" title="Anulează fixarea">✕</button>
           </div>
-          <a href="/pay" class="btn btn-secondary btn-full" style="margin-top:14px;">Mergi la Pagina de Plată →</a>
-        </section>
-      </aside>
-    </div>
+
+          <!-- Messages Feed -->
+          <div id="chat-messages-main" class="chat-feed" aria-live="polite">
+            <div class="chat-empty">Se încarcă mesajele comunității...</div>
+          </div>
+
+          <!-- Composer -->
+          <form id="chat-form-main" class="chat-composer" autocomplete="off">
+            <div class="chat-ident-bar">
+              <div id="chat-ident-label-main">Postezi ca vizitator (Trial)</div>
+              <input id="chat-nick-main" class="inp chat-nick-input" type="text" maxlength="24" placeholder="Nickname scurt (ex: Alex)">
+            </div>
+            <div class="chat-input-row">
+              <input id="chat-input-main" class="inp" type="text" maxlength="300" placeholder="Scrie un mesaj, o recomandare sau o întrebare...">
+              <button id="chat-send-main" type="submit" class="btn btn-primary">Trimite</button>
+            </div>
+            <div class="chat-meta-row">
+              <span id="chat-feedback-main">Anti-spam activ (1 mesaj la 3 secunde)</span>
+              <span id="chat-count-main">0 / 300</span>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
   </main>
 
-  <script src="/portal.js?v=550" defer></script>
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>© 2026 <strong>FloLite TV</strong> • Televiziune Live, Filme &amp; Desene Animate</div>
+      <div class="footer-links">
+        <a href="#functii">Funcții</a>
+        <a href="#descarca">Descarcă APK</a>
+        <a href="#pachete">Pachete</a>
+        <a href="#portal">Contul Meu (#FLO)</a>
+        <a href="#comunitate">Chat Comunitate</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Floating Chat Button & Drawer -->
+  <button id="chat-fab" type="button" class="chat-fab" aria-label="Deschide Chat Live Comunitate">
+    <span class="chat-fab-dot"></span>
+    <span>💬 Chat Live</span>
+  </button>
+
+  <aside id="chat-drawer" class="chat-drawer hidden" aria-label="Chat Live Comunitate">
+    <div class="chat-drawer-head">
+      <strong><span class="live-dot"></span> Comunitate &amp; Suport</strong>
+      <div class="chat-drawer-btns">
+        <a href="#comunitate" id="chat-drawer-expand" class="icon-btn" title="Mergi la secțiunea din pagină">⤢</a>
+        <button id="chat-drawer-close" type="button" class="icon-btn" aria-label="Închide chat">✕</button>
+      </div>
+    </div>
+
+    <div id="chat-pinned-drawer" class="pinned-banner hidden">
+      <div class="pinned-content">
+        <div class="pinned-head">
+          <span>📌 Anunț</span>
+          <span class="chat-badge admin">👑 Fondator / Admin</span>
+        </div>
+        <div id="chat-pinned-drawer-text"></div>
+      </div>
+    </div>
+
+    <div id="chat-messages-drawer" class="chat-feed" aria-live="polite"></div>
+
+    <form id="chat-form-drawer" class="chat-composer" autocomplete="off">
+      <div class="chat-ident-bar">
+        <span id="chat-ident-label-drawer">Vizitator (Trial)</span>
+        <input id="chat-nick-drawer" class="inp chat-nick-input" type="text" maxlength="24" placeholder="Nickname..." style="max-width:140px;">
+      </div>
+      <div class="chat-input-row">
+        <input id="chat-input-drawer" class="inp" type="text" maxlength="300" placeholder="Scrie un mesaj...">
+        <button id="chat-send-drawer" type="submit" class="btn btn-primary btn-sm">Trimite</button>
+      </div>
+      <div class="chat-meta-row">
+        <span id="chat-feedback-drawer">Max 300 caractere</span>
+        <span id="chat-count-drawer">0 / 300</span>
+      </div>
+    </form>
+  </aside>
+
+  <script src="/vendor/qr.js" defer></script>
+  <script src="/portal.js?v=600" defer></script>
+  <script src="/chat.js?v=600" defer></script>
 </body>
 </html>

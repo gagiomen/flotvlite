@@ -88,6 +88,23 @@
           <tbody id="tb-codes"></tbody>
         </table>
       </div>
+
+      <div class="card">
+        <div class="header">
+          <h2>💬 Moderare Chat Live &amp; Anunț Fixat</h2>
+          <div class="row">
+            <input id="admin-chat-msg" type="text" maxlength="300" placeholder="Răspuns oficial sau anunț..." style="min-width:260px;">
+            <button id="btn-admin-chat-send" class="ok">👑 Trimite ca Admin</button>
+            <button id="btn-admin-chat-pin" class="warn">📌 Publică Anunț Fixat</button>
+            <button id="btn-admin-chat-unpin" class="sec">Anulează Fixarea</button>
+          </div>
+        </div>
+        <div id="admin-chat-pinned" style="font-size:13px;color:var(--cyan);margin-bottom:10px;"></div>
+        <table>
+          <thead><tr><th>Data</th><th>Autor</th><th>Pachet</th><th>Mesaj</th><th>Acțiuni</th></tr></thead>
+          <tbody id="tb-chat"></tbody>
+        </table>
+      </div>
     </div>
   </div>
   <script src="/admin.js" defer></script>

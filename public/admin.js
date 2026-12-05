@@ -166,6 +166,39 @@ async function refresh() {
       addCell(tr, fmt(c.created_at));
       tbCodes.appendChild(tr);
     }
+
+    // 5. Community Live Chat
+    try {
+      const chatData = await api('/api/chat');
+      const pinEl = document.getElementById('admin-chat-pinned');
+      if (pinEl) {
+        pinEl.textContent = chatData.pinned ? `📌 Anunț fixat activ: "${chatData.pinned.message}"` : 'Niciun anunț fixat activ.';
+      }
+      const tbChat = document.getElementById('tb-chat');
+      if (tbChat) {
+        tbChat.innerHTML = '';
+        for (const m of (chatData.messages || []).slice().reverse()) {
+          const tr = document.createElement('tr');
+          addCell(tr, fmt(m.created_at));
+          addCell(tr, m.author_name || '', m.is_admin ? 'color:var(--cyan);font-weight:800' : 'font-weight:700');
+          addCell(tr, m.is_admin ? '👑 Admin' : (m.plan_badge || 'Trial'));
+          addCell(tr, m.message || '', 'white-space:normal;min-width:220px;');
+          const tdAct = document.createElement('td');
+          tdAct.className = 'row';
+          const bPin = document.createElement('button');
+          bPin.className = 'warn';
+          bPin.dataset.chatPin = m.id;
+          bPin.textContent = '📌 Fixează';
+          const bDel = document.createElement('button');
+          bDel.className = 'danger';
+          bDel.dataset.chatDel = m.id;
+          bDel.textContent = '🗑️';
+          tdAct.append(bPin, bDel);
+          tr.appendChild(tdAct);
+          tbChat.appendChild(tr);
+        }
+      }
+    } catch {}
   } catch (e) {
     alert(e.message);
   }
@@ -178,6 +211,27 @@ document.getElementById('btn-gen-codes').onclick = async () => {
   const days = Number(document.getElementById('gen-days').value || 30);
   const plan = document.getElementById('gen-plan').value || 'family';
   await api('/api/admin/licenses', { method: 'POST', body: JSON.stringify({ action: 'generate_codes', count, days, plan }) });
+  refresh();
+};
+
+document.getElementById('btn-admin-chat-send').onclick = async () => {
+  const inp = document.getElementById('admin-chat-msg');
+  const message = (inp.value || '').trim();
+  if (!message) return;
+  await api('/api/chat', { method: 'POST', body: JSON.stringify({ action: 'send', message }) });
+  inp.value = '';
+  refresh();
+};
+document.getElementById('btn-admin-chat-pin').onclick = async () => {
+  const inp = document.getElementById('admin-chat-msg');
+  const message = (inp.value || '').trim();
+  if (!message) return;
+  await api('/api/chat', { method: 'POST', body: JSON.stringify({ action: 'pin_text', message }) });
+  inp.value = '';
+  refresh();
+};
+document.getElementById('btn-admin-chat-unpin').onclick = async () => {
+  await api('/api/chat', { method: 'POST', body: JSON.stringify({ action: 'unpin' }) });
   refresh();
 };
 
@@ -207,6 +261,12 @@ document.addEventListener('click', async (e) => {
     refresh();
   } else if (t.dataset.repDel) {
     await api('/api/admin/licenses', { method: 'POST', body: JSON.stringify({ action: 'resolve_report', report_id: t.dataset.repDel, mode: 'delete' }) });
+    refresh();
+  } else if (t.dataset.chatPin) {
+    await api('/api/chat', { method: 'POST', body: JSON.stringify({ action: 'pin', id: t.dataset.chatPin }) });
+    refresh();
+  } else if (t.dataset.chatDel) {
+    await api('/api/chat', { method: 'POST', body: JSON.stringify({ action: 'delete', id: t.dataset.chatDel }) });
     refresh();
   }
 });
