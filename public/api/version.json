@@ -1,18 +1,18 @@
 {
   "tv": {
-    "versionCode": 540,
-    "versionName": "5.4.0-TV",
+    "versionCode": 541,
+    "versionName": "5.4.1-TV",
     "apkUrl": "https://flotvlite.pages.dev/FloLite-TV-v5.0.apk",
-    "changelog": "Catalog A2+B2 (Hero rotativ, Top IMDb, Colecții, Titluri Similare, Skip Intro TheIntroDB), D-Pad Stânga curat TV Live & D-Pad Dreapta Hub Central cu Dispozitive (max 5), Dublu BACK din Filme, PIN Parental 18+ sincronizat Cloud (0000), Audio EN / Sub RO->EN și Auto-Next cu verificare prezență."
+    "changelog": "Peste 560 de canale TV & Radio (canale românești și regionale noi din listele Digital/Online/Must Carry, pachet complet FilmBox/Digi/TVR/4K), categorie nouă Internațional, logo-uri locale complete și ghid EPG RO1+RO2+Internațional actualizat."
   },
   "mobile": {
-    "versionCode": 550,
-    "versionName": "5.5.0-Mobile",
+    "versionCode": 551,
+    "versionName": "5.5.1-Mobile",
     "apkUrl": "https://raw.githubusercontent.com/gagiomen/flotvlite/main/releases/FloLite-Mobile-v5.0.apk",
-    "changelog": "Motor audio universal FFmpeg (AC3/E-AC3/DTS/MP2/FLAC), fallback automat LibVLC software, OkHttp + DNS IPv4-first, lifecycle strict TV Live/VOD (fără sunet în fundal), interfață curată cu ecran Cont & Setări (până la 5 dispozitive), Hub-uri Bottom Sheet și player VOD Fit/Original."
+    "changelog": "Peste 560 de canale TV & Radio (canale românești și regionale noi din listele Digital/Online/Must Carry), categorie nouă Internațional activă pe Mobil, logo-uri locale complete și ghid EPG RO1+RO2+Internațional actualizat."
   },
   "web": {
-    "versionName": "5.5.0-Portal"
+    "versionName": "5.5.1-Portal"
   },
   "updated_at": "2026-12-05"
 }
