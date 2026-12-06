@@ -46,8 +46,14 @@ export async function onRequestGet(context) {
       headers: {
         "User-Agent": UA,
         "Accept": "application/json, text/plain, */*",
-        "Referer": "https://tim-streams.com/"
-      }
+        "Accept-Language": "en-US,en;q=0.9",
+        "Referer": "https://tim-streams.com/",
+        "Origin": "https://tim-streams.com",
+        "Sec-Fetch-Dest": "empty",
+        "Sec-Fetch-Mode": "cors",
+        "Sec-Fetch-Site": "same-origin"
+      },
+      redirect: "follow"
     });
 
     if (!resp.ok) {
@@ -101,7 +107,9 @@ export async function onRequestGet(context) {
         "Access-Control-Allow-Origin": "*"
       }
     });
-    context.waitUntil(cache.put(cacheKey, out.clone()));
+    if (events.length > 0) {
+      context.waitUntil(cache.put(cacheKey, out.clone()));
+    }
     return out;
   } catch (err) {
     return new Response(JSON.stringify({ visible: false, error: String(err), events: [] }), {
