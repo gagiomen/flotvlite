@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "cacheTtlHours": 6,
+  "tmdbApiKey": "cfe422613b250f702980a3bbf9e90716",
+  "cinemetaBase": "https://v3-cinemeta.strem.io",
+  "subtitlesBase": "https://opensubtitles-v3.strem.io",
+  "introDbBase": "https://api.theintrodb.org/v1",
+  "providers": [
+    {
+      "id": "cinemeta_meta",
+      "name": "Cinemeta / Public Streams",
+      "type": "stremio_addon",
+      "enabled": true,
+      "priority": 1,
+      "baseUrl": "https://v3-cinemeta.strem.io"
+    },
+    {
+      "id": "vixsrc_hls",
+      "name": "VixSrc Direct",
+      "type": "hls_embed",
+      "enabled": true,
+      "priority": 2,
+      "baseUrl": "https://vixsrc.to",
+      "referer": "https://vixsrc.to/"
+    },
+    {
+      "id": "vidsrc_cc",
+      "name": "VidSrc CC",
+      "type": "hls_embed",
+      "enabled": true,
+      "priority": 3,
+      "baseUrl": "https://vidsrc.cc",
+      "referer": "https://vidsrc.cc/"
+    },
+    {
+      "id": "flolite_fallback",
+      "name": "FloLite Fallback",
+      "type": "api_fallback",
+      "enabled": true,
+      "priority": 99
+    }
+  ]
+}
