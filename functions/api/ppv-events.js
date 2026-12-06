@@ -42,19 +42,21 @@ export async function onRequestGet(context) {
   if (cached) return cached;
 
   try {
-    const resp = await fetch("https://tim-streams.com/api/live-upcoming", {
+    let resp = await fetch("https://tim-streams.com/api/live-upcoming", {
       headers: {
         "User-Agent": UA,
         "Accept": "application/json, text/plain, */*",
         "Accept-Language": "en-US,en;q=0.9",
-        "Referer": "https://tim-streams.com/",
-        "Origin": "https://tim-streams.com",
-        "Sec-Fetch-Dest": "empty",
-        "Sec-Fetch-Mode": "cors",
-        "Sec-Fetch-Site": "same-origin"
+        "Referer": "https://tim-streams.com/"
       },
       redirect: "follow"
     });
+
+    if (!resp.ok) {
+      resp = await fetch("https://api.allorigins.win/raw?url=" + encodeURIComponent("https://tim-streams.com/api/live-upcoming"), {
+        headers: { "User-Agent": UA }
+      });
+    }
 
     if (!resp.ok) {
       return new Response(JSON.stringify({ visible: false, error: "Upstream " + resp.status, events: [] }), {
