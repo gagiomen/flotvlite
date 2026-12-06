@@ -53,7 +53,7 @@ export async function onRequestGet(context) {
     });
 
     if (!resp.ok) {
-      resp = await fetch("https://api.allorigins.win/raw?url=" + encodeURIComponent("https://tim-streams.com/api/live-upcoming"), {
+      resp = await fetch("https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent("https://tim-streams.com/api/live-upcoming"), {
         headers: { "User-Agent": UA }
       });
     }
