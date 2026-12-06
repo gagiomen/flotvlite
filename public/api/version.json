@@ -1,9 +1,9 @@
 {
   "tv": {
-    "versionCode": 543,
-    "versionName": "5.4.3-TV",
+    "versionCode": 544,
+    "versionName": "5.4.4-TV",
     "apkUrl": "https://flotvlite.pages.dev/FloLite-TV-v5.0.apk",
-    "changelog": "Oprire imediată a sunetului la schimbarea canalului sau ieșirea din aplicație, și instalare OTA mai sigură (verificare permisiune surse necunoscute + descărcare atomică)."
+    "changelog": "Secțiune nouă 🥊 Sport PPV / Evenimente Live în Hub-ul central (sursă ppv.st + redare nativă ExoPlayer), oprire imediată a sunetului la schimbarea canalului sau ieșirea din aplicație și OTA îmbunătățit."
   },
   "mobile": {
     "versionCode": 551,
