@@ -1,9 +1,9 @@
 {
   "tv": {
-    "versionCode": 542,
-    "versionName": "5.4.2-TV",
+    "versionCode": 543,
+    "versionName": "5.4.3-TV",
     "apkUrl": "https://flotvlite.pages.dev/FloLite-TV-v5.0.apk",
-    "changelog": "Peste 560 de canale TV & Radio (canale românești și regionale noi din listele Digital/Online/Must Carry, pachet complet FilmBox/Digi/TVR/4K), categorie nouă Internațional, logo-uri locale complete și ghid EPG RO1+RO2+Internațional actualizat."
+    "changelog": "Oprire imediată a sunetului la schimbarea canalului sau ieșirea din aplicație, și instalare OTA mai sigură (verificare permisiune surse necunoscute + descărcare atomică)."
   },
   "mobile": {
     "versionCode": 551,
@@ -14,5 +14,5 @@
   "web": {
     "versionName": "5.5.1-Portal"
   },
-  "updated_at": "2026-12-05"
+  "updated_at": "2026-12-06"
 }
