@@ -1,18 +1,18 @@
 {
   "tv": {
-    "versionCode": 546,
-    "versionName": "5.4.6-TV",
+    "versionCode": 547,
+    "versionName": "5.4.7-TV",
     "apkUrl": "https://flotvlite.pages.dev/FloLite-TV-v5.0.apk",
-    "changelog": "Sincronizare completă în timp real între dispozitive (favorite, progres Filme & Seriale, progres Hub-uri Video Cartoonix/Cinepub/Cinemaraton, setări subtitrări, calitate și canale), plus fix sunet Android TV 14 și buffer Boom TV."
+    "changelog": "Persistență completă setări subtitrare + poziție coborâtă, suport taste fizice Play/Pause/FF/REW + MediaSession în player VOD, buffer adaptiv Safe-RAM (2 GB+) și protecție cotă Cloudflare (sync la 45s / evenimente)."
   },
   "mobile": {
-    "versionCode": 553,
-    "versionName": "5.5.3-Mobile",
+    "versionCode": 554,
+    "versionName": "5.5.4-Mobile",
     "apkUrl": "https://raw.githubusercontent.com/gagiomen/flotvlite/main/releases/FloLite-Mobile-v5.0.apk",
-    "changelog": "Sincronizare completă în timp real între dispozitive (favorite, progres Filme & Seriale, progres Hub-uri Video, setări aplicație & canale), ordine canale aliniată cu TV, fix ecran negru Xiaomi 14 Ultra și buffer Boom TV."
+    "changelog": "Fix subtitrări OpenSubtitles în Română, persistență și aspect subtitrări + poziție coborâtă, afișare progres Continuă Vizionarea pentru Cartoonix/Cinepub/Cinemaraton (în huburi și Filme & Seriale), buffer adaptiv Safe-RAM și protecție cotă Cloudflare."
   },
   "web": {
-    "versionName": "5.5.3-Portal"
+    "versionName": "5.5.4-Portal"
   },
   "updated_at": "2026-12-08"
 }
