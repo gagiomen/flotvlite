@@ -5,6 +5,7 @@ import {
   extractHardwareInfo,
   handleOptions,
   jsonResponse,
+  recordDeviceTelemetry,
   startTrialIfPending,
   upsertHardwareLock,
   verifySessionToken,
@@ -29,9 +30,11 @@ export async function onRequestPost(context) {
     const origin = new URL(request.url).origin;
 
     let acc = null;
+    let verifiedDevId = "";
     if (token) {
       const verified = await verifySessionToken(secret, token);
       if (verified) {
+        verifiedDevId = verified.deviceId || "";
         acc = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(verified.accountId).first();
         if (acc && verified.deviceId && verified.sessionJti) {
           const dev = await env.DB
@@ -56,6 +59,12 @@ export async function onRequestPost(context) {
 
     // Start the strict 48h timer ONLY when user actually initiates Playback!
     acc = await startTrialIfPending(env.DB, acc, now);
+    await recordDeviceTelemetry(env, request, {
+      accountId: acc.id,
+      deviceId: verifiedDevId || deviceId,
+      body,
+      now,
+    });
     const st = computeAccountStatus(acc, now);
 
     if (!st.playable) {

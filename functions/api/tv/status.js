@@ -6,6 +6,7 @@ import {
   extractHardwareInfo,
   handleOptions,
   jsonResponse,
+  recordDeviceTelemetry,
   verifySessionToken,
 } from "../_shared.js";
 import { buildPublicAccountObj } from "../auth/register.js";
@@ -26,10 +27,12 @@ export async function onRequestGet(context) {
 
   let acc = null;
   let revoked = false;
+  let verifiedDevId = "";
 
   if (token) {
     const verified = await verifySessionToken(secret, token);
     if (verified) {
+      verifiedDevId = verified.deviceId || "";
       acc = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(verified.accountId).first();
       if (acc && verified.deviceId) {
         const dev = await env.DB
@@ -66,6 +69,12 @@ export async function onRequestGet(context) {
 
   const st = computeAccountStatus(acc, now);
   const accPub = buildPublicAccountObj(acc, url.origin, now);
+
+  await recordDeviceTelemetry(env, request, {
+    accountId: acc.id,
+    deviceId: verifiedDevId || deviceId,
+    now,
+  });
 
   return jsonResponse({
     ...accPub,

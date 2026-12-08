@@ -2,6 +2,7 @@ import {
   extractBearerOrParamToken,
   handleOptions,
   jsonResponse,
+  recordDeviceTelemetry,
   verifyActiveSessionWithDb,
 } from "../_shared.js";
 
@@ -234,6 +235,11 @@ export async function onRequestGet(context) {
   const auth = await verifyActiveSessionWithDb(env, token);
   if (!auth || !auth.account) return jsonResponse({ error: "Sesiune invalidă" }, 401);
 
+  await recordDeviceTelemetry(env, request, {
+    accountId: auth.account.id,
+    deviceId: auth.deviceId || "",
+  });
+
   await ensureWatchlistColumn(env.DB);
   const row = await env.DB
     .prepare("SELECT favorites_json, vod_progress_json, watchlist_json, prefs_json, updated_at FROM cloud_sync WHERE account_id = ?")
@@ -280,6 +286,12 @@ export async function onRequestPost(context) {
     const token = extractBearerOrParamToken(request) || String(body.session_token || "").trim();
     const auth = await verifyActiveSessionWithDb(env, token);
     if (!auth || !auth.account) return jsonResponse({ error: "Sesiune invalidă" }, 401);
+
+    await recordDeviceTelemetry(env, request, {
+      accountId: auth.account.id,
+      deviceId: auth.deviceId || "",
+      body,
+    });
 
     await ensureWatchlistColumn(env.DB);
     const row = await env.DB

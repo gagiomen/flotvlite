@@ -12,6 +12,7 @@ import {
   handleOptions,
   jsonResponse,
   rateLimitResponse,
+  recordDeviceTelemetry,
   signAccountSessionToken,
   upsertHardwareLock,
   verifySessionToken,
@@ -133,6 +134,16 @@ export async function onRequestPost(context) {
 
     const st = computeAccountStatus(acc, now);
     const accPub = buildPublicAccountObj(acc, origin, now);
+
+    await recordDeviceTelemetry(env, request, {
+      accountId: acc.id,
+      deviceId: dev.device_id || deviceId,
+      platform: dev.client_type || clientType,
+      deviceModel: deviceLabel,
+      defaultStream: "În meniu",
+      body,
+      now,
+    });
 
     if (!st.playable) {
       return jsonResponse({

@@ -116,7 +116,7 @@ export function corsHeaders(extra = {}) {
   return {
     "Access-Control-Allow-Origin": "https://flotvlite.pages.dev",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Admin-Key",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Admin-Key, X-Device-Id, X-Device-Model, X-Client-Platform, X-App-Version, X-Current-Stream",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -898,4 +898,138 @@ export function rateLimitResponse(retryAfterSec = 60, msg = "Prea multe încerc�
   return jsonResponse({ error: msg, retry_after: retryAfterSec }, 429, {
     "Retry-After": String(retryAfterSec),
   });
+}
+
+let _telemetryTableReady = false;
+
+export async function ensureTelemetryTable(db) {
+  if (_telemetryTableReady || !db) return;
+  try {
+    await db.prepare(
+      "CREATE TABLE IF NOT EXISTS device_telemetry (device_id TEXT PRIMARY KEY, account_id TEXT NOT NULL, device_model TEXT, platform TEXT, app_version TEXT, current_stream TEXT, last_ip TEXT, last_seen_at INTEGER NOT NULL)"
+    ).run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_telemetry_last_seen ON device_telemetry(last_seen_at DESC)").run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_telemetry_account ON device_telemetry(account_id)").run();
+    _telemetryTableReady = true;
+  } catch (_) {}
+}
+
+function safeDecodeMeta(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  try {
+    return s.includes("%") ? decodeURIComponent(s) : s;
+  } catch (_) {
+    return s;
+  }
+}
+
+export function normalizePlatformLabel(raw, deviceId = "") {
+  const s = safeDecodeMeta(raw).toLowerCase();
+  if (s === "tv" || s === "android tv" || s === "android_tv") return "Android TV";
+  if (s === "mobile" || s === "android mobile" || s === "android_mobile") return "Android Mobile";
+  if (s === "web" || s === "portal") return "Web";
+  if (s) return safeDecodeMeta(raw).slice(0, 32);
+  const id = String(deviceId || "");
+  if (id.startsWith("MOB-")) return "Android Mobile";
+  if (id.startsWith("WEB-")) return "Web";
+  return id ? "Android TV" : "Web";
+}
+
+export function extractTelemetryMeta(request, body = {}, fallback = {}) {
+  let url = null;
+  try { url = new URL(request.url); } catch (_) {}
+  const q = (k) => (url ? url.searchParams.get(k) || "" : "");
+
+  const deviceId = String(
+    (body && body.device_id) ||
+    fallback.deviceId ||
+    request.headers.get("X-Device-Id") ||
+    q("device_id") ||
+    ""
+  ).trim().slice(0, 128);
+
+  const deviceModel = safeDecodeMeta(
+    request.headers.get("X-Device-Model") ||
+    (body && (body.device_model || body.device_label)) ||
+    q("model") ||
+    fallback.deviceModel ||
+    ""
+  ).slice(0, 80);
+
+  const platform = normalizePlatformLabel(
+    request.headers.get("X-Client-Platform") ||
+    (body && (body.platform || body.client_type)) ||
+    q("platform") ||
+    fallback.platform ||
+    "",
+    deviceId
+  );
+
+  const appVersion = safeDecodeMeta(
+    request.headers.get("X-App-Version") ||
+    (body && body.app_version) ||
+    q("app_version") ||
+    fallback.appVersion ||
+    ""
+  ).slice(0, 32);
+
+  const currentStream = safeDecodeMeta(
+    request.headers.get("X-Current-Stream") ||
+    (body && body.current_stream) ||
+    q("stream") ||
+    fallback.currentStream ||
+    ""
+  ).slice(0, 120);
+
+  return {
+    deviceId,
+    deviceModel,
+    platform,
+    appVersion,
+    currentStream,
+    lastIp: getClientIp(request),
+  };
+}
+
+export async function recordDeviceTelemetry(env, request, opts = {}) {
+  if (!env || !env.DB || !opts.accountId) return;
+  try {
+    await ensureTelemetryTable(env.DB);
+    const meta = extractTelemetryMeta(request, opts.body || {}, opts);
+    const now = Number(opts.now || Date.now());
+    const devId = meta.deviceId || `ACC-${opts.accountId}`;
+    let model = meta.deviceModel;
+    if (!model && devId) {
+      const devRow = await env.DB
+        .prepare("SELECT device_label, client_type FROM account_devices WHERE account_id = ? AND device_id = ?")
+        .bind(opts.accountId, devId)
+        .first();
+      if (devRow) {
+        model = devRow.device_label || "";
+        if (!meta.platform && devRow.client_type) {
+          meta.platform = normalizePlatformLabel(devRow.client_type, devId);
+        }
+      }
+    }
+    if (!model) {
+      model = meta.platform === "Web" ? "Browser Web" : meta.platform;
+    }
+    const stream = meta.currentStream || opts.defaultStream || "";
+
+    await env.DB
+      .prepare(
+        "INSERT INTO device_telemetry (device_id, account_id, device_model, platform, app_version, current_stream, last_ip, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(device_id) DO UPDATE SET account_id = excluded.account_id, device_model = COALESCE(NULLIF(excluded.device_model, ''), device_telemetry.device_model), platform = COALESCE(NULLIF(excluded.platform, ''), device_telemetry.platform), app_version = COALESCE(NULLIF(excluded.app_version, ''), device_telemetry.app_version), current_stream = COALESCE(NULLIF(excluded.current_stream, ''), device_telemetry.current_stream, 'În meniu'), last_ip = COALESCE(NULLIF(excluded.last_ip, ''), device_telemetry.last_ip), last_seen_at = excluded.last_seen_at"
+      )
+      .bind(devId, opts.accountId, model, meta.platform, meta.appVersion, stream, meta.lastIp, now)
+      .run();
+
+    await env.DB.prepare("UPDATE accounts SET last_seen_at = ? WHERE id = ?").bind(now, opts.accountId).run();
+    if (meta.deviceId) {
+      await env.DB
+        .prepare("UPDATE account_devices SET last_seen_at = ?, device_label = COALESCE(NULLIF(?, ''), device_label) WHERE account_id = ? AND device_id = ?")
+        .bind(now, meta.deviceModel, opts.accountId, meta.deviceId)
+        .run();
+    }
+  } catch (_) {}
 }
