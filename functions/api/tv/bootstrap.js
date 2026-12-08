@@ -17,6 +17,7 @@ import {
   verifySessionToken,
 } from "../_shared.js";
 import { buildPublicAccountObj } from "../auth/register.js";
+import { normalizePrefs } from "../sync/index.js";
 
 export async function onRequestOptions() {
   return handleOptions();
@@ -172,7 +173,8 @@ export async function onRequestPost(context) {
     let favorites = [];
     let vodProgress = [];
     let watchlist = [];
-    let prefs = { parental_pin: "0000", adult_unlocked: false };
+    let prefs = normalizePrefs({});
+    let syncUpdatedAt = syncRow ? Number(syncRow.updated_at || 0) : 0;
     try {
       if (syncRow && syncRow.favorites_json) favorites = JSON.parse(syncRow.favorites_json);
     } catch {}
@@ -184,11 +186,7 @@ export async function onRequestPost(context) {
     } catch {}
     try {
       if (syncRow && syncRow.prefs_json) {
-        const p = JSON.parse(syncRow.prefs_json);
-        if (p && typeof p === "object") {
-          prefs.parental_pin = /^\d{4}$/.test(String(p.parental_pin || "")) ? String(p.parental_pin) : "0000";
-          prefs.adult_unlocked = Boolean(p.adult_unlocked);
-        }
+        prefs = normalizePrefs(JSON.parse(syncRow.prefs_json));
       }
     } catch {}
 
@@ -210,6 +208,7 @@ export async function onRequestPost(context) {
       plans: PLANS,
       catalog_version: catalogVersion,
       session_token: sessionToken,
+      sync_updated_at: syncUpdatedAt,
       favorites,
       vod_progress: vodProgress,
       watchlist,

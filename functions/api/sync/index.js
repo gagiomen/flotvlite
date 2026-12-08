@@ -21,16 +21,94 @@ async function ensureWatchlistColumn(db) {
   syncColumnsReady = true;
 }
 
-function normalizePrefs(raw) {
+export function normalizePrefs(raw) {
   const obj = raw && typeof raw === "object" ? raw : {};
   const pin = /^\d{4}$/.test(String(obj.parental_pin || "").trim())
     ? String(obj.parental_pin).trim()
     : "0000";
-  return {
+  const out = {
     parental_pin: pin,
     adult_unlocked: Boolean(obj.adult_unlocked),
     updatedAt: Number(obj.updatedAt || 0),
   };
+  const scalarKeys = [
+    "pref_sub_lang",
+    "pref_sub_lang_sec",
+    "pref_vod_quality",
+    "pref_default_quality",
+    "pref_default_sub_lang",
+  ];
+  for (const k of scalarKeys) {
+    if (obj[k] !== undefined && obj[k] !== null && String(obj[k]).length > 0) {
+      out[k] = String(obj[k]).slice(0, 32);
+    }
+  }
+  if (obj.sub_font_sp !== undefined && obj.sub_font_sp !== null) {
+    const f = Number(obj.sub_font_sp);
+    if (Number.isFinite(f) && f >= 10 && f <= 60) out.sub_font_sp = Math.round(f);
+  }
+  if (obj.sub_yellow !== undefined && obj.sub_yellow !== null) {
+    out.sub_yellow = Boolean(obj.sub_yellow);
+  }
+  if (obj.sub_bg_mode !== undefined && obj.sub_bg_mode !== null) {
+    const m = Number(obj.sub_bg_mode);
+    if (Number.isFinite(m) && m >= 0 && m <= 5) out.sub_bg_mode = Math.round(m);
+  }
+  if (Array.isArray(obj.tv_category_order)) {
+    out.tv_category_order = obj.tv_category_order.slice(0, 50).map((x) => String(x));
+  }
+  if (obj.channel_orders && typeof obj.channel_orders === "object" && !Array.isArray(obj.channel_orders)) {
+    const co = {};
+    for (const [k, v] of Object.entries(obj.channel_orders)) {
+      if (Array.isArray(v)) co[String(k).slice(0, 64)] = v.slice(0, 600).map((x) => String(x));
+    }
+    out.channel_orders = co;
+  }
+  if (obj.channel_prefs && typeof obj.channel_prefs === "object" && !Array.isArray(obj.channel_prefs)) {
+    const cp = {};
+    let count = 0;
+    for (const [chId, val] of Object.entries(obj.channel_prefs)) {
+      if (count++ >= 400) break;
+      if (val && typeof val === "object") {
+        const entry = {};
+        if (val.ar !== undefined) entry.ar = Number(val.ar) || 0;
+        if (val.sub !== undefined && val.sub !== null) entry.sub = String(val.sub).slice(0, 24);
+        if (val.audio !== undefined && val.audio !== null) entry.audio = String(val.audio).slice(0, 24);
+        if (val.stream_idx !== undefined) entry.stream_idx = Number(val.stream_idx) || 0;
+        if (Object.keys(entry).length > 0) cp[String(chId).slice(0, 120)] = entry;
+      }
+    }
+    out.channel_prefs = cp;
+  }
+  return out;
+}
+
+function mergePrefs(cur, incoming) {
+  const base = normalizePrefs(cur);
+  const inc = incoming && typeof incoming === "object" ? incoming : {};
+  const merged = {
+    ...base,
+    ...inc,
+    updatedAt: Date.now(),
+  };
+  if (base.channel_orders || inc.channel_orders) {
+    merged.channel_orders = {
+      ...(base.channel_orders || {}),
+      ...(inc.channel_orders && typeof inc.channel_orders === "object" ? inc.channel_orders : {}),
+    };
+  }
+  if (base.channel_prefs || inc.channel_prefs) {
+    const cp = { ...(base.channel_prefs || {}) };
+    if (inc.channel_prefs && typeof inc.channel_prefs === "object") {
+      for (const [chId, val] of Object.entries(inc.channel_prefs)) {
+        if (val && typeof val === "object") {
+          cp[chId] = { ...(cp[chId] || {}), ...val };
+        }
+      }
+    }
+    merged.channel_prefs = cp;
+  }
+  return normalizePrefs(merged);
 }
 
 function mergeFavorites(existing, incoming, replaceMode = false) {
@@ -134,14 +212,18 @@ function mergeVodProgress(existing, incoming) {
         positionMs: posMs,
         durationMs: durMs,
         completed,
+        deleted: Boolean(item.deleted),
         updatedAt: ts || Date.now(),
         timestamp: ts || Date.now(),
       });
     }
   }
+  const now = Date.now();
+  const maxAgeMs = 30 * 24 * 60 * 60 * 1000;
   return Array.from(byKey.values())
+    .filter((it) => !it.deleted || (now - (it.updatedAt || 0)) < maxAgeMs)
     .sort((a, b) => (b.updatedAt || b.timestamp || 0) - (a.updatedAt || a.timestamp || 0))
-    .slice(0, 60);
+    .slice(0, 100);
 }
 
 export async function onRequestGet(context) {
@@ -158,6 +240,17 @@ export async function onRequestGet(context) {
     .bind(auth.account.id)
     .first();
 
+  const updatedAt = row ? Number(row.updated_at || 0) : 0;
+  const reqUrl = new URL(request.url);
+  const since = Number(reqUrl.searchParams.get("since") || 0);
+  if (since > 0 && updatedAt <= since) {
+    return jsonResponse({
+      ok: true,
+      unchanged: true,
+      updated_at: updatedAt,
+    });
+  }
+
   let favorites = [];
   let vodProgress = [];
   let watchlist = [];
@@ -169,11 +262,12 @@ export async function onRequestGet(context) {
 
   return jsonResponse({
     ok: true,
+    unchanged: false,
     favorites,
     vod_progress: vodProgress,
     watchlist,
     prefs,
-    updated_at: row ? Number(row.updated_at) : 0,
+    updated_at: updatedAt,
   });
 }
 
@@ -216,11 +310,7 @@ export async function onRequestPost(context) {
 
     let nextPrefs = curPrefs;
     if (body.prefs && typeof body.prefs === "object") {
-      nextPrefs = normalizePrefs({
-        ...curPrefs,
-        ...body.prefs,
-        updatedAt: Date.now(),
-      });
+      nextPrefs = mergePrefs(curPrefs, body.prefs);
     }
 
     const now = Date.now();
