@@ -110,7 +110,7 @@ function showQuotaNotice() {
 }
 
 function formatShortVersion(rawVer, fallback) {
-  const m = String(rawVer || '').match(/(\d+\.\d+)/);
+  const m = String(rawVer || '').match(/(\d+\.\d+(?:\.\d+)?)/);
   return m ? `v${m[1]}` : fallback;
 }
 
