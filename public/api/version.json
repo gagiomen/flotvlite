@@ -1,18 +1,18 @@
 {
   "tv": {
-    "versionCode": 548,
-    "versionName": "5.4.8-TV",
+    "versionCode": 549,
+    "versionName": "5.4.9-TV",
     "apkUrl": "https://flotvlite.pages.dev/FloLite-TV-v5.0.apk",
-    "changelog": "Suport proxy extins pentru serverele secundare HD (Sport, Filme, Documentare, Generaliste) și reactivare Digi Sport 1 & 2, Pro Cinema, Duck TV, FilmMania și Prima Comedy."
+    "changelog": "42 servere secundare noi, reactivare Digi Sport 1 & 2, Pro Cinema, Duck TV, FilmMania, Prima Comedy și 6 canale noi (Cinemaraton Plus, Digi World, Digi Life, Digi Animal World, Exploris TV, PRO TV Chișinău)."
   },
   "mobile": {
-    "versionCode": 555,
-    "versionName": "5.5.5-Mobile",
+    "versionCode": 556,
+    "versionName": "5.5.6-Mobile",
     "apkUrl": "https://raw.githubusercontent.com/gagiomen/flotvlite/main/releases/FloLite-Mobile-v5.0.apk",
-    "changelog": "Suport proxy extins pentru serverele secundare HD (Sport, Filme, Documentare, Generaliste) și reactivare Digi Sport 1 & 2, Pro Cinema, Duck TV, FilmMania și Prima Comedy."
+    "changelog": "42 servere secundare noi, reactivare Digi Sport 1 & 2, Pro Cinema, Duck TV, FilmMania, Prima Comedy și 6 canale noi (Cinemaraton Plus, Digi World, Digi Life, Digi Animal World, Exploris TV, PRO TV Chișinău)."
   },
   "web": {
-    "versionName": "5.5.5-Portal"
+    "versionName": "5.5.6-Portal"
   },
   "updated_at": "2026-12-09"
 }
