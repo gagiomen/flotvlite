@@ -1,12 +1,19 @@
 import {
   DAY_MS,
+  claimAndroidTrialIfEligible,
+  ensureAuthAndTrialSchema,
   ensureDeviceSlotForAccount,
   extractBearerOrParamToken,
+  extractDeviceFingerprint,
+  extractHardwareInfo,
   formatTvLinkCode,
   generateTvLinkCode,
+  getClientIp,
   handleOptions,
+  isAndroidClientRequest,
   jsonResponse,
   signAccountSessionToken,
+  upsertHardwareLock,
   verifySessionToken,
 } from "../_shared.js";
 import { buildPublicAccountObj } from "./register.js";
@@ -22,6 +29,7 @@ function normalizeLinkCode(raw) {
 export async function onRequestGet(context) {
   const { request, env } = context;
   if (!env.DB) return jsonResponse({ error: "D1 database missing" }, 500);
+  await ensureAuthAndTrialSchema(env.DB);
 
   const url = new URL(request.url);
   const code = normalizeLinkCode(url.searchParams.get("code") || "");
@@ -42,7 +50,7 @@ export async function onRequestGet(context) {
     return jsonResponse({ status: "pending", expires_at: Number(row.expires_at) });
   }
 
-  const acc = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(row.account_id).first();
+  let acc = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(row.account_id).first();
   if (!acc) return jsonResponse({ status: "expired" }, 404);
   if (acc.status === "banned" || acc.status === "suspended") {
     return jsonResponse({ status: "banned", error: "Cont blocat" }, 403);
@@ -50,7 +58,10 @@ export async function onRequestGet(context) {
 
   const secret = env.SESSION_SECRET || env.ADMIN_SECRET || "";
   const origin = url.origin;
-  const slot = await ensureDeviceSlotForAccount(env.DB, acc, deviceId, row.device_label || "Android TV", row.client_type || "tv");
+  const fp = extractDeviceFingerprint(request, {
+    device_fingerprint: url.searchParams.get("fp") || "",
+  });
+  const slot = await ensureDeviceSlotForAccount(env.DB, acc, deviceId, row.device_label || "Android TV", row.client_type || "tv", fp);
   if (!slot.ok) {
     const manageToken = await signAccountSessionToken(secret, {
       accountId: acc.id,
@@ -67,6 +78,18 @@ export async function onRequestGet(context) {
       manage_token: manageToken,
     });
   }
+
+  const hwInfo = await extractHardwareInfo(request, { device_fingerprint: fp });
+  if (acc.status === "trial_pending" && (isAndroidClientRequest(request, { client_type: row.client_type || "tv", device_id: deviceId }) || fp.length >= 10)) {
+    const claimRes = await claimAndroidTrialIfEligible(env.DB, acc, {
+      deviceFingerprint: fp,
+      rawIp: getClientIp(request),
+      ipHash: hwInfo.ipHash,
+      now,
+    });
+    acc = claimRes.account;
+  }
+  await upsertHardwareLock(env.DB, acc.id, slot.device.device_id, row.client_type || "tv", hwInfo);
 
   await env.DB.prepare("UPDATE tv_link_codes SET status = 'consumed' WHERE code = ?").bind(code).run();
   const token = await signAccountSessionToken(secret, {
@@ -87,6 +110,7 @@ export async function onRequestGet(context) {
 export async function onRequestPost(context) {
   const { request, env } = context;
   if (!env.DB) return jsonResponse({ error: "D1 database missing" }, 500);
+  await ensureAuthAndTrialSchema(env.DB);
 
   try {
     const body = await request.json();
@@ -109,7 +133,7 @@ export async function onRequestPost(context) {
         if (!dup) break;
         code = generateTvLinkCode();
       }
-      const expiresAt = now + 10 * 60 * 1000;
+      const expiresAt = now + 5 * 60 * 1000;
       await env.DB
         .prepare(
           "INSERT INTO tv_link_codes (code, device_id, device_label, client_type, status, expires_at, created_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)"

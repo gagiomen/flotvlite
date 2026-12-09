@@ -47,12 +47,16 @@ tabLogin.onclick = () => {
   authMode = 'login';
   tabLogin.classList.add('active');
   tabReg.classList.remove('active');
+  const lbl = document.getElementById('lbl-auth-pin');
+  if (lbl) lbl.textContent = 'Parolă (min. 6 caractere) / PIN cont vechi';
   btnAuth.textContent = 'Autentificare & Continuare';
 };
 tabReg.onclick = () => {
   authMode = 'register';
   tabReg.classList.add('active');
   tabLogin.classList.remove('active');
+  const lbl = document.getElementById('lbl-auth-pin');
+  if (lbl) lbl.textContent = 'Parolă (minim 6 caractere)';
   btnAuth.textContent = 'Creează Cont & Continuă';
 };
 
@@ -63,7 +67,15 @@ btnSwitch.onclick = () => {
 
 btnAuth.onclick = async () => {
   const identifier = (authIdent.value || '').trim();
-  const pin = (authPin.value || '').trim();
+  const password = (authPin.value || '').trim();
+  if (!identifier) {
+    showBanner('err', 'Introdu emailul/utilizatorul sau #FLOxxxx.');
+    return;
+  }
+  if (authMode === 'register' && password.length < 6) {
+    showBanner('err', 'Parola trebuie să conțină minim 6 caractere.');
+    return;
+  }
   btnAuth.disabled = true;
   try {
     const endpoint = authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
@@ -72,7 +84,7 @@ btnAuth.onclick = async () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         identifier,
-        pin,
+        password,
         device_id: getDeviceId(),
         device_label: navigator.platform || 'Web Browser',
         client_type: 'web',
@@ -83,7 +95,13 @@ btnAuth.onclick = async () => {
       localStorage.setItem('flolite_session_token', data.session_token);
       localStorage.setItem('flolite_account_code', data.account.account_code);
       localStorage.setItem('flolite_account_ident', data.account.identifier || data.account.account_code);
-      showBanner('ok', '✅ Autentificat! Acum apasă pe Conectează Televizorul.');
+      const floId = data.flo_id || data.account.account_code || '';
+      showBanner(
+        'ok',
+        authMode === 'register'
+          ? `✅ Cont creat cu succes! ID-ul tău unic de suport și plată este #${floId}. Acum apasă pe Conectează Televizorul.`
+          : '✅ Autentificat! Acum apasă pe Conectează Televizorul.'
+      );
       syncUI();
     } else {
       showBanner('err', data.message || data.error || 'Eroare autentificare.');

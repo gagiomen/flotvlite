@@ -1,8 +1,10 @@
 import {
   DAY_MS,
   PLAN_DAYS,
+  TRIAL_HOURS,
   computeAccountStatus,
   creditAccountFromPayment,
+  ensureAuthAndTrialSchema,
   ensureTelemetryTable,
   extendAccountPlan,
   generateVoucherCode,
@@ -21,11 +23,14 @@ export async function onRequestOptions() {
 
 function enrichAccount(a, now) {
   const st = computeAccountStatus(a, now);
-  return {
+    return {
     ...a,
     max_devices: resolveEffectiveMaxDevices(a),
     effective_status: st.effectiveStatus,
     playable: st.playable,
+    trial_started: st.trialStarted,
+    trial_pending: st.trialPending,
+    trial_already_claimed: st.trialAlreadyClaimed,
     hours_left: st.hoursLeft,
     mins_left: st.minsLeft,
     days_left: st.daysLeft,
@@ -78,9 +83,46 @@ export async function onRequestGet(context) {
   }
   if (!env.DB) return jsonResponse({ error: "D1 database missing" }, 500);
 
+  await ensureAuthAndTrialSchema(env.DB);
   const url = new URL(request.url);
   const action = String(url.searchParams.get("action") || "").trim();
   const now = Date.now();
+
+  if (action === "cleanup_ghost_trials_preview") {
+    const olderThan7d = now - 7 * DAY_MS;
+    const inactive48h = now - 48 * 3600 * 1000;
+    const rowsRes = await env.DB
+      .prepare(
+        `SELECT a.id, a.account_code, a.identifier, a.email, a.plan, a.status, a.created_at, a.last_seen_at,
+                COALESCE(cs.vod_progress_json, '[]') AS vod_progress_json
+         FROM accounts a
+         LEFT JOIN cloud_sync cs ON cs.account_id = a.id
+         WHERE a.plan = 'trial'
+           AND a.trial_started_at IS NULL
+           AND a.status IN ('trial', 'trial_pending')
+           AND a.created_at < ?
+           AND COALESCE(a.last_seen_at, a.created_at) < ?
+           AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.account_id = a.id OR p.license_id = a.id)
+           AND NOT EXISTS (SELECT 1 FROM activation_codes ac WHERE ac.used_by_account_id = a.id OR ac.used_by_license_id = a.id)
+         ORDER BY a.created_at ASC
+         LIMIT 500`
+      )
+      .bind(olderThan7d, inactive48h)
+      .all();
+
+    const candidates = (rowsRes.results || []).filter((r) => {
+      const vp = String(r.vod_progress_json || "[]").trim();
+      return vp === "" || vp === "[]" || vp === "null";
+    }).map(({ vod_progress_json, ...rest }) => rest);
+
+    return jsonResponse({
+      ok: true,
+      count: candidates.length,
+      cutoff_created_at: olderThan7d,
+      cutoff_last_seen_at: inactive48h,
+      candidates,
+    });
+  }
 
   if (action === "account_details") {
     const accountId = String(url.searchParams.get("account_id") || "").trim();
@@ -121,8 +163,30 @@ export async function onRequestGet(context) {
       created_at: Number(d.created_at || 0),
     }));
 
+    let trialDeviceClaim = null;
+    if (acc.device_fingerprint) {
+      trialDeviceClaim = await env.DB
+        .prepare("SELECT device_fingerprint, first_flo_id, first_ip, claimed_at FROM trial_devices WHERE device_fingerprint = ?")
+        .bind(acc.device_fingerprint)
+        .first();
+    } else if (devRes.results && devRes.results.length > 0) {
+      for (const dr of devRes.results) {
+        if (dr.device_fingerprint) {
+          trialDeviceClaim = await env.DB
+            .prepare("SELECT device_fingerprint, first_flo_id, first_ip, claimed_at FROM trial_devices WHERE device_fingerprint = ?")
+            .bind(dr.device_fingerprint)
+            .first();
+          if (trialDeviceClaim) break;
+        }
+      }
+    }
+
     return jsonResponse({
-      account: enrichAccount(acc, now),
+      account: {
+        ...enrichAccount(acc, now),
+        trial_already_claimed: Boolean(Number(acc.trial_already_claimed || 0) || trialDeviceClaim),
+        trial_device_claim: trialDeviceClaim || null,
+      },
       devices,
       payments: payRes.results || [],
       server_time: now,
@@ -280,6 +344,7 @@ export async function onRequestPost(context) {
   if (!env.DB) return jsonResponse({ error: "D1 database missing" }, 500);
 
   try {
+    await ensureAuthAndTrialSchema(env.DB);
     const body = await request.json();
     const action = body.action;
     const now = Date.now();
@@ -338,17 +403,68 @@ export async function onRequestPost(context) {
       return jsonResponse({ ok: true, account: enrichAccount(res.account, now) });
     }
 
-    if (action === "extend_trial_24h") {
+    if (action === "extend_trial_24h" || action === "grant_trial_48h") {
       const accountId = String(body.account_id || body.license_id || "");
       const acc = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(accountId).first();
       if (!acc) return jsonResponse({ error: "Cont negăsit" }, 404);
+      const addHours = action === "grant_trial_48h" ? TRIAL_HOURS : 24;
       const base = acc.expires_at ? Math.max(now, Number(acc.expires_at)) : now;
-      const newExpires = base + 24 * 3600 * 1000;
+      const newExpires = base + addHours * 3600 * 1000;
       await env.DB
-        .prepare("UPDATE accounts SET status = 'trial', trial_started_at = COALESCE(trial_started_at, ?), expires_at = ?, updated_at = ? WHERE id = ?")
+        .prepare("UPDATE accounts SET plan = 'trial', status = 'trial', trial_started_at = COALESCE(trial_started_at, ?), trial_already_claimed = 0, expires_at = ?, updated_at = ? WHERE id = ?")
         .bind(now, newExpires, now, accountId)
         .run();
-      return jsonResponse({ ok: true, expires_at: newExpires });
+      const updated = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(accountId).first();
+      return jsonResponse({ ok: true, hours_added: addHours, expires_at: newExpires, account: enrichAccount(updated, now) });
+    }
+
+    if (action === "cleanup_ghost_trials_execute") {
+      const olderThan7d = now - 7 * DAY_MS;
+      const inactive48h = now - 48 * 3600 * 1000;
+      const reqIds = Array.isArray(body.account_ids) ? body.account_ids.map((x) => String(x || "")).filter(Boolean) : [];
+      const rowsRes = await env.DB
+        .prepare(
+          `SELECT a.id, a.account_code, COALESCE(cs.vod_progress_json, '[]') AS vod_progress_json
+           FROM accounts a
+           LEFT JOIN cloud_sync cs ON cs.account_id = a.id
+           WHERE a.plan = 'trial'
+             AND a.trial_started_at IS NULL
+             AND a.status IN ('trial', 'trial_pending')
+             AND a.created_at < ?
+             AND COALESCE(a.last_seen_at, a.created_at) < ?
+             AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.account_id = a.id OR p.license_id = a.id)
+             AND NOT EXISTS (SELECT 1 FROM activation_codes ac WHERE ac.used_by_account_id = a.id OR ac.used_by_license_id = a.id)
+           ORDER BY a.created_at ASC
+           LIMIT 500`
+        )
+        .bind(olderThan7d, inactive48h)
+        .all();
+
+      const reqSet = reqIds.length > 0 ? new Set(reqIds) : null;
+      const safeIds = (rowsRes.results || [])
+        .filter((r) => {
+          const vp = String(r.vod_progress_json || "[]").trim();
+          const noVod = vp === "" || vp === "[]" || vp === "null";
+          return noVod && (!reqSet || reqSet.has(r.id));
+        })
+        .map((r) => r.id);
+
+      let deletedCount = 0;
+      for (const accId of safeIds) {
+        await env.DB.prepare("DELETE FROM account_devices WHERE account_id = ?").bind(accId).run();
+        await env.DB.prepare("DELETE FROM cloud_sync WHERE account_id = ?").bind(accId).run();
+        await env.DB.prepare("DELETE FROM device_hardware_locks WHERE account_id = ?").bind(accId).run();
+        try {
+          await env.DB.prepare("DELETE FROM device_telemetry WHERE account_id = ?").bind(accId).run();
+        } catch {}
+        const delRes = await env.DB
+          .prepare("DELETE FROM accounts WHERE id = ? AND plan = 'trial' AND trial_started_at IS NULL")
+          .bind(accId)
+          .run();
+        if (delRes.meta && delRes.meta.changes > 0) deletedCount++;
+      }
+
+      return jsonResponse({ ok: true, deleted_count: deletedCount });
     }
 
     if (action === "approve_payment") {

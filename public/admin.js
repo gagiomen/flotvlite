@@ -534,6 +534,12 @@ async function openAccountModal(accountId) {
     const sm = statusMeta(a);
     stWrap.appendChild(makeBadge(sm.label, sm.cls));
     stWrap.appendChild(makeBadge(`${String(a.plan || 'trial').toUpperCase()}`, 'b-muted'));
+    if (a.trial_already_claimed) {
+      const claimTxt = a.trial_device_claim && a.trial_device_claim.first_flo_id
+        ? `Trial deja revendicat anterior (pe #${a.trial_device_claim.first_flo_id})`
+        : 'Trial deja revendicat anterior';
+      stWrap.appendChild(makeBadge(claimTxt, 'b-err'));
+    }
 
     const planSel = document.getElementById('m-plan');
     planSel.value = ['solo', 'family', 'founding'].includes(String(a.plan || '').toLowerCase())
@@ -804,6 +810,92 @@ document.getElementById('btn-m-trial24').onclick = async () => {
     await openAccountModal(state.modalAccountId);
     await refreshActiveData();
   } catch (e) { showToast(e.message, true); }
+};
+document.getElementById('btn-m-trial48').onclick = async () => {
+  if (!state.modalAccountId) return;
+  try {
+    await api('/api/admin/licenses', { method: 'POST', body: JSON.stringify({ action: 'grant_trial_48h', account_id: state.modalAccountId }) });
+    showToast('Trial manual +48h acordat!');
+    await openAccountModal(state.modalAccountId);
+    await refreshActiveData();
+  } catch (e) { showToast(e.message, true); }
+};
+
+let cleanupCandidates = [];
+const closeCleanupModal = () => document.getElementById('cleanup-modal').classList.add('hidden');
+document.getElementById('btn-close-cleanup').onclick = closeCleanupModal;
+document.getElementById('btn-cancel-cleanup').onclick = closeCleanupModal;
+document.getElementById('cleanup-modal').onclick = (e) => {
+  if (e.target.id === 'cleanup-modal') closeCleanupModal();
+};
+
+document.getElementById('btn-cleanup-ghosts').onclick = async () => {
+  const modal = document.getElementById('cleanup-modal');
+  const listEl = document.getElementById('cleanup-preview-list');
+  const sumEl = document.getElementById('cleanup-summary');
+  const cntEl = document.getElementById('cleanup-count-lbl');
+  const confirmBtn = document.getElementById('btn-confirm-cleanup');
+  cleanupCandidates = [];
+  listEl.innerHTML = '';
+  cntEl.textContent = '0';
+  confirmBtn.disabled = true;
+  sumEl.textContent = 'Se caută conturile eligibile...';
+  modal.classList.remove('hidden');
+
+  try {
+    const d = await api('/api/admin/licenses?action=cleanup_ghost_trials_preview');
+    cleanupCandidates = d.candidates || [];
+    cntEl.textContent = String(cleanupCandidates.length);
+    sumEl.textContent = cleanupCandidates.length === 0
+      ? 'Nu există conturi fantomă (>7 zile, 0 plăți, 0 activitate).'
+      : `Au fost găsite ${cleanupCandidates.length} conturi elegibile pentru ștergere sigură.`;
+
+    if (cleanupCandidates.length === 0) {
+      const em = document.createElement('div');
+      em.className = 'muted-sm';
+      em.textContent = 'Baza de date este curată.';
+      listEl.appendChild(em);
+    } else {
+      for (const c of cleanupCandidates) {
+        const item = document.createElement('div');
+        item.className = 'device-item';
+        const left = document.createElement('div');
+        const t = document.createElement('div');
+        t.style.cssText = 'font-size:13px;font-weight:700;';
+        t.textContent = `#${c.account_code} • ${c.email || c.identifier || 'fără email'}`;
+        const s = document.createElement('div');
+        s.className = 'muted-sm';
+        s.textContent = `Creat: ${fmtDate(c.created_at)} • Ultima activitate: ${fmtDate(c.last_seen_at)} • Status: ${c.status}`;
+        left.append(t, s);
+        item.appendChild(left);
+        listEl.appendChild(item);
+      }
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = `Confirmă ștergerea (${cleanupCandidates.length} conturi)`;
+    }
+  } catch (e) {
+    sumEl.textContent = e.message || 'Eroare la încărcarea previzualizării.';
+    showToast(e.message, true);
+  }
+};
+
+document.getElementById('btn-confirm-cleanup').onclick = async () => {
+  if (!cleanupCandidates.length) return;
+  const ids = cleanupCandidates.map((c) => c.id);
+  const confirmBtn = document.getElementById('btn-confirm-cleanup');
+  confirmBtn.disabled = true;
+  try {
+    const res = await api('/api/admin/licenses', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'cleanup_ghost_trials_execute', account_ids: ids }),
+    });
+    showToast(`Șterse în siguranță: ${res.deleted_count || 0} conturi neîncepute.`);
+    closeCleanupModal();
+    await refreshActiveData();
+  } catch (e) {
+    showToast(e.message, true);
+    confirmBtn.disabled = false;
+  }
 };
 document.getElementById('btn-m-ban').onclick = async () => {
   if (!state.modalAccountId) return;

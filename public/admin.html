@@ -299,7 +299,10 @@
       <section id="tab-users" class="panel-card hidden">
         <div class="panel-head">
           <h2>👥 Utilizatori (<span id="users-total-lbl">0</span>)</h2>
-          <input id="users-search" type="search" placeholder="Caută #FLO, email, cod migrare..." style="flex:1 1 240px;max-width:360px;">
+          <div class="row" style="flex:1 1 auto;justify-content:flex-end;">
+            <input id="users-search" type="search" placeholder="Caută #FLO, email, cod migrare..." style="flex:1 1 220px;max-width:320px;">
+            <button id="btn-cleanup-ghosts" class="warn sm">🧹 Curăță Trial-uri Neîncepute (&gt;7 zile)</button>
+          </div>
         </div>
         <div class="filter-pills" id="users-filters">
           <button class="filter-pill active" data-filter="all">Toți</button>
@@ -435,6 +438,7 @@
           <input id="m-custom-days" type="number" placeholder="Zile exacte (ex: 15 sau -5)" style="flex:1 1 160px;">
           <button id="btn-m-apply-days" class="sm">Aplică zile</button>
           <button id="btn-m-trial24" class="sec sm">Trial +24h</button>
+          <button id="btn-m-trial48" class="ok sm">Acordă Trial Manual +48h</button>
         </div>
       </div>
 
@@ -453,6 +457,36 @@
       <div class="row between">
         <button id="btn-m-ban" class="danger">Blochează cont</button>
         <span id="m-meta-id" class="muted-sm"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ghost Trial Cleanup Preview Modal -->
+  <div id="cleanup-modal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <span class="code-tag">🧹 Curățare Trial-uri Fantomă (&gt;7 zile)</span>
+          <div id="cleanup-summary" class="muted-sm">Se analizează baza de date...</div>
+        </div>
+        <button id="btn-close-cleanup" class="sec sm">✕ Închide</button>
+      </div>
+      <div class="modal-section">
+        <h3>Condiții cumulative aplicate</h3>
+        <div class="muted-sm">
+          • plan = <b>trial</b> &amp; zero plăți sau coduri activate vreodată<br>
+          • <b>0 minute vizionate</b> (trial neînceput)<br>
+          • creat acum &gt; 7 zile &amp; inactiv în ultimele 48h<br>
+          • amprentele hardware din <b>trial_devices</b> rămân păstrate permanent
+        </div>
+      </div>
+      <div class="modal-section">
+        <h3>Conturi eligibile (<span id="cleanup-count-lbl">0</span>)</h3>
+        <div id="cleanup-preview-list" style="display:flex;flex-direction:column;gap:6px;max-height:280px;overflow-y:auto;"></div>
+      </div>
+      <div class="row between">
+        <button id="btn-cancel-cleanup" class="sec">Anulează</button>
+        <button id="btn-confirm-cleanup" class="danger" disabled>Șterge conturile selectate</button>
       </div>
     </div>
   </div>

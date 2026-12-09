@@ -1,12 +1,15 @@
 import {
+  claimAndroidTrialIfEligible,
   computeAccountStatus,
-  createOrGetDeviceAccount,
+  ensureAuthAndTrialSchema,
   extractBearerOrParamToken,
+  extractDeviceFingerprint,
   extractHardwareInfo,
+  getClientIp,
   handleOptions,
+  isAndroidClientRequest,
   jsonResponse,
   recordDeviceTelemetry,
-  startTrialIfPending,
   upsertHardwareLock,
   verifySessionToken,
 } from "../_shared.js";
@@ -21,10 +24,13 @@ export async function onRequestPost(context) {
   if (!env.DB) return jsonResponse({ error: "D1 database missing" }, 500);
 
   try {
+    await ensureAuthAndTrialSchema(env.DB);
     const body = await request.json().catch(() => ({}));
     const token = extractBearerOrParamToken(request) || String(body.session_token || "").trim();
     const deviceId = String(body.device_id || "").trim();
     const hwInfo = await extractHardwareInfo(request, body);
+    const fp = extractDeviceFingerprint(request, body);
+    const isAndroid = isAndroidClientRequest(request, body);
     const secret = env.SESSION_SECRET || env.ADMIN_SECRET || "";
     const now = Date.now();
     const origin = new URL(request.url).origin;
@@ -49,16 +55,20 @@ export async function onRequestPost(context) {
       }
     }
 
-    if (!acc && deviceId.length >= 8) {
-      const ctype = deviceId.startsWith("WEB-") ? "web" : deviceId.startsWith("MOB-") ? "mobile" : "tv";
-      const created = await createOrGetDeviceAccount(env.DB, deviceId, "Dispozitiv", ctype, hwInfo);
-      acc = created.account;
+    if (!acc) {
+      return jsonResponse({ ok: false, authenticated: false, requireAuth: true, playable: false, locked: true, error: "Autentificare necesară" }, 401);
     }
 
-    if (!acc) return jsonResponse({ error: "Sesiune lipsă" }, 401);
+    if (acc.status === "trial_pending" && isAndroid && fp.length >= 10) {
+      const claimRes = await claimAndroidTrialIfEligible(env.DB, acc, {
+        deviceFingerprint: fp,
+        rawIp: getClientIp(request),
+        ipHash: hwInfo.ipHash,
+        now,
+      });
+      acc = claimRes.account;
+    }
 
-    // Start the strict 48h timer ONLY when user actually initiates Playback!
-    acc = await startTrialIfPending(env.DB, acc, now);
     await recordDeviceTelemetry(env, request, {
       accountId: acc.id,
       deviceId: verifiedDevId || deviceId,
@@ -71,10 +81,16 @@ export async function onRequestPost(context) {
       return jsonResponse(
         {
           ok: false,
+          authenticated: true,
+          requireAuth: false,
           playable: false,
           locked: true,
           account: buildPublicAccountObj(acc, origin, now),
-          error: st.effectiveStatus === "banned" ? "Cont blocat" : "Trial-ul de 48h sau abonamentul a expirat",
+          error: st.effectiveStatus === "banned"
+            ? "Cont blocat"
+            : st.trialPending
+            ? "Conectează contul într-o aplicație Android TV / Mobile pentru a activa trial-ul."
+            : "Trial-ul gratuit sau abonamentul a expirat",
         },
         403
       );
@@ -82,6 +98,8 @@ export async function onRequestPost(context) {
 
     return jsonResponse({
       ok: true,
+      authenticated: true,
+      requireAuth: false,
       playable: true,
       locked: false,
       account: buildPublicAccountObj(acc, origin, now),

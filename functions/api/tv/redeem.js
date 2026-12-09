@@ -1,6 +1,5 @@
 import {
   computeAccountStatus,
-  createOrGetDeviceAccount,
   creditAccountFromPayment,
   enforceRateLimit,
   extractBearerOrParamToken,
@@ -48,11 +47,10 @@ export async function onRequestPost(context) {
       acc = await findAccountByAnyCode(env.DB, lookupCode);
     }
     if (!acc && deviceId.length >= 8) {
-      const created = await createOrGetDeviceAccount(env.DB, deviceId);
-      acc = created.account;
+      acc = await findAccountByAnyCode(env.DB, deviceId);
     }
     if (!acc) {
-      return jsonResponse({ error: "Cont sau dispozitiv negăsit" }, 404);
+      return jsonResponse({ error: "Autentifică-te sau introdu ID-ul contului (#FLOxxxx) înainte de activarea codului." }, 404);
     }
 
     const voucher = await env.DB.prepare("SELECT * FROM activation_codes WHERE code = ?").bind(voucherCode).first();

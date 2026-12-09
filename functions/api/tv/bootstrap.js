@@ -2,16 +2,17 @@ import {
   DAY_MS,
   PLANS,
   buildHwCookieHeader,
+  claimAndroidTrialIfEligible,
   computeAccountStatus,
-  createOrGetDeviceAccount,
-  enforceRateLimit,
+  ensureAuthAndTrialSchema,
   ensureDeviceSlotForAccount,
   extractBearerOrParamToken,
+  extractDeviceFingerprint,
   extractHardwareInfo,
   getClientIp,
   handleOptions,
+  isAndroidClientRequest,
   jsonResponse,
-  rateLimitResponse,
   recordDeviceTelemetry,
   signAccountSessionToken,
   upsertHardwareLock,
@@ -31,12 +32,15 @@ export async function onRequestPost(context) {
   }
 
   try {
+    await ensureAuthAndTrialSchema(env.DB);
     const body = await request.json();
     const deviceId = String(body.device_id || "").trim().slice(0, 128);
     const deviceLabel = String(body.device_label || "Philips Android TV").trim().slice(0, 80);
     const clientType = String(body.client_type || "").trim().toLowerCase();
     const incomingToken = extractBearerOrParamToken(request) || String(body.session_token || "").trim();
     const hwInfo = await extractHardwareInfo(request, body);
+    const fp = extractDeviceFingerprint(request, body);
+    const isAndroid = isAndroidClientRequest(request, body);
 
     if (deviceId.length < 8) {
       return jsonResponse({ error: "device_id invalid" }, 400);
@@ -59,8 +63,13 @@ export async function onRequestPost(context) {
             .prepare("SELECT * FROM account_devices WHERE account_id = ? AND device_id = ?")
             .bind(acc.id, deviceId)
             .first();
+          if (!dev && fp.length >= 10) {
+            dev = await env.DB
+              .prepare("SELECT * FROM account_devices WHERE account_id = ? AND device_fingerprint = ?")
+              .bind(acc.id, fp)
+              .first();
+          }
           if (!dev || (verified.sessionJti && dev.session_jti !== verified.sessionJti)) {
-            // Device was disconnected from account by user on another screen
             revoked = true;
           }
         }
@@ -69,6 +78,8 @@ export async function onRequestPost(context) {
 
     if (revoked) {
       return jsonResponse({
+        authenticated: false,
+        requireAuth: true,
         licensed: false,
         locked: true,
         revoked: true,
@@ -80,14 +91,25 @@ export async function onRequestPost(context) {
     }
 
     if (!acc) {
-      const ip = getClientIp(request);
-      const rl = await enforceRateLimit(env.DB, `boot_new:${ip}`, 15, 60 * 60 * 1000, true);
-      if (!rl.allowed) return rateLimitResponse(rl.retryAfterSec, "Prea multe dispozitive noi de pe această rețea.");
-      const created = await createOrGetDeviceAccount(env.DB, deviceId, deviceLabel, clientType, hwInfo);
-      acc = created.account;
-      dev = created.device;
-    } else if (!dev) {
-      const slot = await ensureDeviceSlotForAccount(env.DB, acc, deviceId, deviceLabel, clientType);
+      // Never auto-allocate #FLOxxxx or write guest records for unauthenticated visitors
+      return jsonResponse({
+        ok: false,
+        authenticated: false,
+        requireAuth: true,
+        licensed: false,
+        locked: true,
+        status: "auth_required",
+        server_time: now,
+        price_ron: PLANS.family.priceRon,
+        price_eur: PLANS.family.priceEur,
+        plans: PLANS,
+        pay_url: `${origin}/pay`,
+        channels: [],
+      }, 200);
+    }
+
+    if (!dev) {
+      const slot = await ensureDeviceSlotForAccount(env.DB, acc, deviceId, deviceLabel, clientType, fp);
       if (!slot.ok) {
         const manageToken = await signAccountSessionToken(secret, {
           accountId: acc.id,
@@ -97,6 +119,8 @@ export async function onRequestPost(context) {
         });
         return jsonResponse(
           {
+            authenticated: true,
+            requireAuth: false,
             licensed: false,
             locked: true,
             error: "DEVICE_LIMIT_REACHED",
@@ -116,15 +140,27 @@ export async function onRequestPost(context) {
       await upsertHardwareLock(env.DB, acc.id, deviceId, clientType || "tv", hwInfo);
     } else {
       await env.DB
-        .prepare("UPDATE account_devices SET device_label = ?, last_seen_at = ? WHERE id = ?")
-        .bind(deviceLabel, now, dev.id)
+        .prepare("UPDATE account_devices SET device_id = ?, device_label = ?, device_fingerprint = COALESCE(device_fingerprint, ?), last_seen_at = ? WHERE id = ?")
+        .bind(deviceId, deviceLabel, fp || null, now, dev.id)
         .run();
       await env.DB.prepare("UPDATE accounts SET last_seen_at = ? WHERE id = ?").bind(now, acc.id).run();
       await upsertHardwareLock(env.DB, acc.id, deviceId, clientType || dev.client_type || "tv", hwInfo);
     }
 
+    if (acc.status === "trial_pending" && isAndroid && fp.length >= 10) {
+      const claimRes = await claimAndroidTrialIfEligible(env.DB, acc, {
+        deviceFingerprint: fp,
+        rawIp: getClientIp(request),
+        ipHash: hwInfo.ipHash,
+        now,
+      });
+      acc = claimRes.account;
+    }
+
     if (!dev) {
       return jsonResponse({
+        authenticated: false,
+        requireAuth: true,
         licensed: false,
         locked: true,
         error: "Dispozitivul nu a putut fi asociat contului.",
@@ -148,6 +184,8 @@ export async function onRequestPost(context) {
     if (!st.playable) {
       return jsonResponse({
         ...accPub,
+        authenticated: true,
+        requireAuth: false,
         licensed: false,
         locked: true,
         pairing_code: acc.account_code,
@@ -210,6 +248,8 @@ export async function onRequestPost(context) {
 
     return jsonResponse({
       ...accPub,
+      authenticated: true,
+      requireAuth: false,
       licensed: true,
       locked: false,
       pairing_code: acc.account_code,

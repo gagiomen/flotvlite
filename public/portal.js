@@ -137,24 +137,33 @@ function renderAccountBox() {
   let statusLabel = 'EXPIRAT';
   let badgeCls = 'expired';
   let expiryTxt = 'Expirat';
-  if (acc.licensed) {
+  if (acc.status === 'trial_pending' || acc.trialPending || acc.trial_pending) {
+    statusLabel = 'TRIAL PENDING';
+    badgeCls = 'trial';
+    expiryTxt = '0h pe web • Se activează pe Android TV / Mobile';
+  } else if (acc.licensed) {
     if (acc.status === 'active') {
       statusLabel = 'ACTIV';
       badgeCls = 'active';
       expiryTxt = `${acc.days_left || 1} zile rămase`;
-    } else if (acc.status === 'trial_pending') {
-      statusLabel = 'TRIAL 48H';
-      badgeCls = 'trial';
-      expiryTxt = 'Pornește la primul Play în aplicație';
     } else {
       statusLabel = 'TRIAL';
       badgeCls = 'trial';
       expiryTxt = `${acc.hours_left || 0}h ${acc.mins_left || 0}m rămase`;
     }
+  } else if (acc.trialAlreadyClaimed || acc.trial_already_claimed) {
+    statusLabel = 'FĂRĂ TRIAL';
+    badgeCls = 'expired';
+    expiryTxt = 'Dispozitivul a folosit deja trial-ul';
   }
   accBadgeEl.textContent = statusLabel;
   accBadgeEl.className = `badge ${badgeCls}`;
   accExpiryEl.textContent = expiryTxt;
+
+  const profBox = document.getElementById('acc-profile-box');
+  if (profBox && acc.needs_credentials) {
+    profBox.classList.remove('hidden');
+  }
 
   if (acc.account_code) {
     state.pay.code = acc.account_code;
@@ -176,10 +185,18 @@ function switchTab(tab) {
 
   if (loginLimitBox) loginLimitBox.classList.add('hidden');
 
+  const lblIdent = document.getElementById('lbl-auth-ident');
+  const lblPin = document.getElementById('lbl-auth-pin');
   if (tab === 'login') {
+    if (lblIdent) lblIdent.textContent = 'Email, Utilizator sau ID #FLOxxxx';
+    if (lblPin) lblPin.textContent = 'Parolă (min. 6 caractere) / PIN cont vechi';
+    if (authPinInp) authPinInp.placeholder = 'Parola contului';
     btnAuthSubmit.textContent = '🔑 Intră în Cont';
   } else if (tab === 'register') {
-    btnAuthSubmit.textContent = '✨ Creează Cont & Primește Trial 48h';
+    if (lblIdent) lblIdent.textContent = 'Email sau Username unic';
+    if (lblPin) lblPin.textContent = 'Parolă (minim 6 caractere)';
+    if (authPinInp) authPinInp.placeholder = 'Minim 6 caractere';
+    btnAuthSubmit.textContent = '✨ Creează Cont';
   } else if (tab === 'devices') {
     loadDevicesList();
   } else if (tab === 'linktv') {
@@ -230,7 +247,7 @@ async function refreshAccountStatus(quiet = false) {
       if (!quiet) showQuotaNotice();
       return;
     }
-    if (res.ok && res.data) {
+    if (res.ok && res.data && !res.data.requireAuth) {
       state.account = res.data;
       localStorage.setItem('flolite_account_code', res.data.account_code || '');
       localStorage.setItem('flolite_account_ident', res.data.identifier || res.data.account_code || '');
@@ -238,7 +255,7 @@ async function refreshAccountStatus(quiet = false) {
       localStorage.setItem('flolite_account_status', res.data.status || 'trial');
       renderAccountBox();
       notifyAuthChanged();
-    } else if (res.status === 401 || res.status === 403 || (res.data && res.data.revoked)) {
+    } else if (res.status === 401 || res.status === 403 || (res.data && (res.data.revoked || res.data.requireAuth))) {
       clearAccountSession();
     }
   } catch {
@@ -552,22 +569,33 @@ document.querySelectorAll('.pricing-pick-btn').forEach((btn) => {
 
 btnAuthSubmit?.addEventListener('click', async () => {
   const identifier = (authIdentInp.value || '').trim();
-  const pin = (authPinInp.value || '').trim();
-  if (!identifier || !/^\d{4,6}$/.test(pin)) {
-    showBanner('err', 'Introdu email/utilizator și un PIN numeric din 4–6 cifre.');
+  const password = (authPinInp.value || '').trim();
+  const isRegister = state.tab === 'register';
+  const looksLikeFloCode = /^#?flo\d+/i.test(identifier) || /^fl-[a-z0-9]+/i.test(identifier);
+
+  if (!identifier) {
+    showBanner('err', 'Introdu un email/username valid.');
+    return;
+  }
+  if (isRegister && password.length < 6) {
+    showBanner('err', 'Parola trebuie să conțină minim 6 caractere.');
+    return;
+  }
+  if (!isRegister && !looksLikeFloCode && password.length < 4) {
+    showBanner('err', 'Introdu parola (min. 6 caractere) sau ID-ul #FLOxxxx.');
     return;
   }
   btnAuthSubmit.disabled = true;
   hideBanner();
   loginLimitBox?.classList.add('hidden');
   try {
-    const endpoint = state.tab === 'register' ? '/api/auth/register' : '/api/auth/login';
+    const endpoint = isRegister ? '/api/auth/register' : '/api/auth/login';
     const res = await fetchJsonSafe(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         identifier,
-        pin,
+        password,
         device_id: getWebDeviceId(),
         device_label: navigator.platform || 'Web Portal',
         client_type: 'web',
@@ -577,12 +605,17 @@ btnAuthSubmit?.addEventListener('click', async () => {
       showQuotaNotice();
     } else if (res.ok && res.data && res.data.session_token) {
       saveAccountSession(res.data.session_token, res.data.account);
-      showBanner(
-        'ok',
-        state.tab === 'register'
-          ? '✅ Cont creat cu succes! Primești 48h Trial gratuit pe TV și Telefon.'
-          : '✅ Autentificat cu succes!'
-      );
+      const floId = res.data.flo_id || (res.data.account && res.data.account.account_code) || '';
+      if (isRegister) {
+        const msg = res.data.trialAlreadyClaimed
+          ? `Cont creat (#${floId})! Acesta nu mai beneficiază de trial gratuit; alege pachetul Solo sau Family.`
+          : `✅ Cont creat cu succes! ID-ul tău unic de suport și plată este #${floId}. Trial-ul de 48h se activează la prima conectare în aplicația Android TV / Mobile.`;
+        showBanner(res.data.trialAlreadyClaimed ? 'info' : 'ok', msg);
+      } else if (res.data.trialAlreadyClaimed) {
+        showBanner('info', res.data.message || 'Dispozitivul a beneficiat deja de perioada de testare gratuită.');
+      } else {
+        showBanner('ok', res.data.message || '✅ Autentificat cu succes!');
+      }
     } else if (res.status === 409 && res.data && res.data.error === 'DEVICE_LIMIT_REACHED') {
       showBanner('err', res.data.message || 'Limita de dispozitive a fost atinsă.');
       if (loginLimitBox && loginLimitList && res.data.manage_token) {
@@ -599,6 +632,40 @@ btnAuthSubmit?.addEventListener('click', async () => {
     showBanner('err', 'Eroare de conexiune.');
   }
   btnAuthSubmit.disabled = false;
+});
+
+document.getElementById('btn-acc-profile-toggle')?.addEventListener('click', () => {
+  const profBox = document.getElementById('acc-profile-box');
+  if (profBox) profBox.classList.toggle('hidden');
+});
+
+document.getElementById('btn-prof-save')?.addEventListener('click', async () => {
+  if (!state.token) return;
+  const identInp = document.getElementById('prof-ident');
+  const passInp = document.getElementById('prof-pass');
+  const identifier = (identInp?.value || '').trim();
+  const password = (passInp?.value || '').trim();
+  if (!identifier || password.length < 6) {
+    showBanner('err', 'Introdu un email/username valid și o parolă de minim 6 caractere.');
+    return;
+  }
+  try {
+    const res = await fetchJsonSafe('/api/auth/profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state.token}` },
+      body: JSON.stringify({ identifier, password }),
+    });
+    if (res.ok && res.data && res.data.account) {
+      saveAccountSession(state.token, res.data.account);
+      document.getElementById('acc-profile-box')?.classList.add('hidden');
+      if (passInp) passInp.value = '';
+      showBanner('ok', '✅ Email și parolă salvate cu succes!');
+    } else {
+      showBanner('err', (res.data && res.data.error) || 'Nu s-au putut salva datele.');
+    }
+  } catch {
+    showBanner('err', 'Eroare de conexiune.');
+  }
 });
 
 document.getElementById('btn-acc-pay')?.addEventListener('click', () => {

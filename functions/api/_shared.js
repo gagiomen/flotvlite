@@ -116,7 +116,7 @@ export function corsHeaders(extra = {}) {
   return {
     "Access-Control-Allow-Origin": "https://flotvlite.pages.dev",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Admin-Key, X-Device-Id, X-Device-Model, X-Client-Platform, X-App-Version, X-Current-Stream",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Admin-Key, X-Device-Id, X-Device-Model, X-Client-Platform, X-App-Version, X-Current-Stream, X-Device-Fingerprint, X-Device-Fp, X-Device-Mac",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -205,8 +205,44 @@ export function isValidIdentifier(ident) {
   return /^[a-z0-9._+-@]{3,80}$/.test(ident);
 }
 
+export function isValidEmail(raw) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizeIdentifier(raw));
+}
+
 export function isValidPin(pin) {
   return /^\d{4,6}$/.test(String(pin || "").trim());
+}
+
+export function isValidPassword(password) {
+  const s = String(password || "");
+  return s.length >= 6 && s.length <= 128;
+}
+
+export async function hashPassword(password) {
+  const raw = String(password || "");
+  const saltBytes = new Uint8Array(16);
+  crypto.getRandomValues(saltBytes);
+  const saltHex = Array.from(saltBytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const iterations = 100000;
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(raw),
+    { name: "PBKDF2" },
+    false,
+    ["deriveBits"]
+  );
+  const derived = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt: saltBytes,
+      iterations,
+      hash: "SHA-256",
+    },
+    keyMaterial,
+    256
+  );
+  const hashHex = Array.from(new Uint8Array(derived), (b) => b.toString(16).padStart(2, "0")).join("");
+  return `pbkdf2:${iterations}:${saltHex}:${hashHex}`;
 }
 
 export async function hashPin(pin) {
@@ -221,12 +257,46 @@ export async function hashPin(pin) {
 
 export async function verifyPin(pin, storedHash) {
   if (!storedHash || !storedHash.includes(":")) return false;
+  if (storedHash.startsWith("pbkdf2:")) {
+    const parts = storedHash.split(":");
+    if (parts.length !== 4) return false;
+    const iterations = Math.min(300000, Math.max(1000, Number(parts[1] || 100000)));
+    const saltHex = parts[2];
+    const expectedHex = parts[3];
+    if (!saltHex || !expectedHex || saltHex.length % 2 !== 0) return false;
+    const saltBytes = new Uint8Array(saltHex.length / 2);
+    for (let i = 0; i < saltHex.length; i += 2) {
+      saltBytes[i / 2] = parseInt(saltHex.slice(i, i + 2), 16);
+    }
+    const keyMaterial = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(String(pin || "")),
+      { name: "PBKDF2" },
+      false,
+      ["deriveBits"]
+    );
+    const derived = await crypto.subtle.deriveBits(
+      { name: "PBKDF2", salt: saltBytes, iterations, hash: "SHA-256" },
+      keyMaterial,
+      256
+    );
+    const actualHex = Array.from(new Uint8Array(derived), (b) => b.toString(16).padStart(2, "0")).join("");
+    return constantTimeEqual(actualHex, expectedHex);
+  }
   const [saltHex, expectedHex] = storedHash.split(":");
   if (!saltHex || !expectedHex) return false;
   const data = new TextEncoder().encode(`${saltHex}:${String(pin || "").trim()}`);
   const digest = await crypto.subtle.digest("SHA-256", data);
   const actualHex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
   return constantTimeEqual(actualHex, expectedHex);
+}
+
+export async function verifyAccountSecret(secretInput, account) {
+  if (!account) return false;
+  const candidate = String(secretInput || "");
+  if (account.password_hash && await verifyPin(candidate, account.password_hash)) return true;
+  if (account.pin_hash && await verifyPin(candidate.trim(), account.pin_hash)) return true;
+  return false;
 }
 
 export async function nextAccountCode(db) {
@@ -273,32 +343,35 @@ export async function findAccountByAnyCode(db, codeOrDevice) {
 
 export function computeAccountStatus(acc, now = Date.now()) {
   if (!acc) {
-    return { playable: false, effectiveStatus: "expired", msLeft: 0, hoursLeft: 0, minsLeft: 0, daysLeft: 0, trialStarted: false };
+    return { playable: false, effectiveStatus: "expired", msLeft: 0, hoursLeft: 0, minsLeft: 0, daysLeft: 0, trialStarted: false, trialPending: false, trialAlreadyClaimed: false };
   }
+  const alreadyClaimed = Boolean(Number(acc.trial_already_claimed || 0));
   if (acc.status === "banned" || acc.status === "suspended") {
-    return { playable: false, effectiveStatus: "banned", msLeft: 0, hoursLeft: 0, minsLeft: 0, daysLeft: 0, trialStarted: Boolean(acc.trial_started_at) };
+    return { playable: false, effectiveStatus: "banned", msLeft: 0, hoursLeft: 0, minsLeft: 0, daysLeft: 0, trialStarted: Boolean(acc.trial_started_at), trialPending: false, trialAlreadyClaimed: alreadyClaimed };
   }
   if (acc.status === "trial_pending" && !acc.trial_started_at) {
     return {
-      playable: true,
+      playable: false,
       effectiveStatus: "trial_pending",
-      msLeft: TRIAL_MS,
-      hoursLeft: TRIAL_HOURS,
+      msLeft: 0,
+      hoursLeft: 0,
       minsLeft: 0,
-      daysLeft: 2,
+      daysLeft: 0,
       trialStarted: false,
+      trialPending: true,
+      trialAlreadyClaimed: alreadyClaimed,
     };
   }
   const exp = Number(acc.expires_at || 0);
   const diff = exp - now;
   if (diff <= 0) {
-    return { playable: false, effectiveStatus: "expired", msLeft: 0, hoursLeft: 0, minsLeft: 0, daysLeft: 0, trialStarted: true };
+    return { playable: false, effectiveStatus: "expired", msLeft: 0, hoursLeft: 0, minsLeft: 0, daysLeft: 0, trialStarted: Boolean(acc.trial_started_at), trialPending: false, trialAlreadyClaimed: alreadyClaimed };
   }
   const hoursLeft = Math.floor(diff / 3600000);
   const minsLeft = Math.floor((diff % 3600000) / 60000);
   const daysLeft = Math.ceil(diff / DAY_MS);
   const effectiveStatus = acc.status === "active" ? "active" : "trial";
-  return { playable: true, effectiveStatus, msLeft: diff, hoursLeft, minsLeft, daysLeft, trialStarted: true };
+  return { playable: true, effectiveStatus, msLeft: diff, hoursLeft, minsLeft, daysLeft, trialStarted: true, trialPending: false, trialAlreadyClaimed: alreadyClaimed };
 }
 
 export async function startTrialIfPending(db, account, now = Date.now()) {
@@ -316,9 +389,46 @@ export async function startTrialIfPending(db, account, now = Date.now()) {
 }
 
 let _lockTablesReady = false;
+let _authSchemaReady = false;
+
+export async function ensureAuthAndTrialSchema(db) {
+  if (_authSchemaReady || !db) return;
+  try {
+    await db.prepare(
+      "CREATE TABLE IF NOT EXISTS trial_devices (device_fingerprint TEXT PRIMARY KEY, first_flo_id TEXT NOT NULL, first_ip TEXT, claimed_at INTEGER NOT NULL)"
+    ).run();
+    await db.prepare("CREATE INDEX IF NOT EXISTS idx_trial_devices_ip ON trial_devices(first_ip, claimed_at)").run();
+
+    const alters = [
+      "ALTER TABLE accounts ADD COLUMN email TEXT",
+      "ALTER TABLE accounts ADD COLUMN password_hash TEXT",
+      "ALTER TABLE accounts ADD COLUMN trial_already_claimed INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE accounts ADD COLUMN device_fingerprint TEXT",
+      "ALTER TABLE account_devices ADD COLUMN device_fingerprint TEXT",
+    ];
+    for (const stmt of alters) {
+      try {
+        await db.prepare(stmt).run();
+      } catch {
+        // Column already exists — safe non-destructive migration
+      }
+    }
+    try {
+      await db.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_email_uq ON accounts(email) WHERE email IS NOT NULL").run();
+      await db.prepare("CREATE INDEX IF NOT EXISTS idx_accdev_fp ON account_devices(device_fingerprint)").run();
+    } catch {
+      // Ignore if index already exists
+    }
+    _authSchemaReady = true;
+  } catch {
+    // Best effort
+  }
+}
 
 export async function ensureLockTables(db) {
-  if (_lockTablesReady || !db) return;
+  if (!db) return;
+  await ensureAuthAndTrialSchema(db);
+  if (_lockTablesReady) return;
   try {
     await db.prepare(
       "CREATE TABLE IF NOT EXISTS device_hardware_locks (hardware_fp TEXT PRIMARY KEY, account_id TEXT NOT NULL, device_id TEXT NOT NULL, mac_address TEXT, last_ip_hash TEXT, client_type TEXT NOT NULL DEFAULT 'web', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"
@@ -370,15 +480,106 @@ export function buildHwCookieHeader(hwFp) {
   };
 }
 
+export function extractDeviceFingerprint(request, body = {}) {
+  const candidates = [
+    body.device_fingerprint,
+    request.headers.get("X-Device-Fingerprint"),
+    body.hardware_fp,
+    request.headers.get("X-Device-Fp"),
+  ];
+  for (const raw of candidates) {
+    const clean = String(raw || "").trim().slice(0, 128);
+    if (clean.length >= 10) return clean;
+  }
+  return "";
+}
+
+export function isAndroidClientRequest(request, body = {}) {
+  const ctype = String(body.client_type || request.headers.get("X-Client-Platform") || "").trim().toLowerCase();
+  const deviceId = String(body.device_id || request.headers.get("X-Device-Id") || "").trim();
+  const hasExplicitAndroidFp = Boolean(
+    String(body.device_fingerprint || request.headers.get("X-Device-Fingerprint") || "").trim().length >= 10
+  );
+  if (ctype === "tv" || ctype === "mobile" || ctype === "android") return true;
+  if (hasExplicitAndroidFp && ctype !== "web") return true;
+  if (deviceId.startsWith("TV-") || deviceId.startsWith("MOB-")) return true;
+  return false;
+}
+
+export async function claimAndroidTrialIfEligible(db, account, { deviceFingerprint = "", rawIp = "", ipHash = "", now = Date.now() } = {}) {
+  if (!db || !account) return { account, trialGranted: false, trialAlreadyClaimed: false };
+  await ensureAuthAndTrialSchema(db);
+
+  if (account.plan !== "trial" || account.status !== "trial_pending" || account.trial_started_at) {
+    return {
+      account,
+      trialGranted: account.status === "trial" && Number(account.expires_at || 0) > now,
+      trialAlreadyClaimed: Boolean(Number(account.trial_already_claimed || 0)),
+    };
+  }
+
+  const fp = String(deviceFingerprint || "").trim().slice(0, 128);
+  const ipKey = ipHash || (rawIp ? (await sha256Hex("flolite-ip:" + rawIp)).slice(0, 32) : "");
+  if (!fp || fp.length < 10) {
+    return { account, trialGranted: false, trialAlreadyClaimed: false };
+  }
+
+  const existingFp = await db
+    .prepare("SELECT first_flo_id, claimed_at FROM trial_devices WHERE device_fingerprint = ?")
+    .bind(fp)
+    .first();
+
+  let ipLimitHit = false;
+  if (!existingFp && ipKey) {
+    const ipRecent = await db
+      .prepare("SELECT COUNT(*) as c FROM trial_devices WHERE first_ip = ? AND claimed_at >= ?")
+      .bind(ipKey, now - DAY_MS)
+      .first();
+    if (Number((ipRecent && ipRecent.c) || 0) >= 2) {
+      ipLimitHit = true;
+    }
+  }
+
+  if (existingFp || ipLimitHit) {
+    await db
+      .prepare(
+        "UPDATE accounts SET plan = 'expired', status = 'expired', expires_at = ?, trial_already_claimed = 1, device_fingerprint = ?, updated_at = ? WHERE id = ? AND status = 'trial_pending'"
+      )
+      .bind(now, fp, now, account.id)
+      .run();
+    const updated = await db.prepare("SELECT * FROM accounts WHERE id = ?").bind(account.id).first();
+    return { account: updated || account, trialGranted: false, trialAlreadyClaimed: true, ipLimitHit };
+  }
+
+  await db
+    .prepare("INSERT OR IGNORE INTO trial_devices (device_fingerprint, first_flo_id, first_ip, claimed_at) VALUES (?, ?, ?, ?)")
+    .bind(fp, account.account_code, ipKey || "", now)
+    .run();
+
+  const expiresAt = now + TRIAL_MS;
+  await db
+    .prepare(
+      "UPDATE accounts SET plan = 'trial', status = 'trial', trial_started_at = ?, expires_at = ?, trial_already_claimed = 0, device_fingerprint = ?, updated_at = ? WHERE id = ? AND status = 'trial_pending'"
+    )
+    .bind(now, expiresAt, fp, now, account.id)
+    .run();
+
+  const updated = await db.prepare("SELECT * FROM accounts WHERE id = ?").bind(account.id).first();
+  return { account: updated || account, trialGranted: true, trialAlreadyClaimed: false };
+}
+
 export async function extractHardwareInfo(request, body = {}) {
   const macAddress = normalizeMacAddress(body.hardware_mac || body.mac_address || request.headers.get("X-Device-Mac") || "");
-  const bodyFp = String(body.hardware_fp || request.headers.get("X-Device-Fp") || "").trim().slice(0, 128);
+  const explicitFp = String(body.device_fingerprint || request.headers.get("X-Device-Fingerprint") || "").trim().slice(0, 128);
+  const bodyFp = explicitFp || String(body.hardware_fp || request.headers.get("X-Device-Fp") || "").trim().slice(0, 128);
   const cookieFp = readCookieValue(request, "flolite_hw").trim().slice(0, 128);
   const rawIp = (request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For") || "").split(",")[0].trim();
   const ipHash = rawIp ? (await sha256Hex("flolite-ip:" + rawIp)).slice(0, 32) : "";
 
   let hardwareFp = "";
-  if (macAddress) {
+  if (explicitFp && explicitFp.length >= 10) {
+    hardwareFp = explicitFp;
+  } else if (macAddress) {
     hardwareFp = "MAC-" + macAddress.replace(/:/g, "");
   } else if (bodyFp && bodyFp.length >= 10) {
     hardwareFp = bodyFp;
@@ -386,7 +587,7 @@ export async function extractHardwareInfo(request, body = {}) {
     hardwareFp = cookieFp;
   }
 
-  return { macAddress, hardwareFp, ipHash };
+  return { macAddress, hardwareFp, deviceFingerprint: explicitFp || bodyFp, ipHash, rawIp };
 }
 
 export async function findLockedAccountForHardware(db, hwInfo = {}) {
@@ -513,11 +714,13 @@ export async function createOrGetDeviceAccount(db, deviceId, deviceLabel = "Andr
   return { account: acc, device: dev, isNew: true };
 }
 
-export async function ensureDeviceSlotForAccount(db, account, deviceId, deviceLabel = "Dispozitiv", clientType = "web") {
+export async function ensureDeviceSlotForAccount(db, account, deviceId, deviceLabel = "Dispozitiv", clientType = "web", deviceFingerprint = "") {
+  await ensureAuthAndTrialSchema(db);
   const cleanId = String(deviceId || "").trim().slice(0, 128);
   if (cleanId.length < 8) {
     throw new Error("device_id invalid");
   }
+  const cleanFp = String(deviceFingerprint || "").trim().slice(0, 128);
   const now = Date.now();
   const label = String(deviceLabel || "Dispozitiv").trim().slice(0, 80);
   const ctype = ["web", "tv", "mobile"].includes(clientType) ? clientType : cleanId.startsWith("WEB-") ? "web" : cleanId.startsWith("MOB-") ? "mobile" : "tv";
@@ -527,13 +730,21 @@ export async function ensureDeviceSlotForAccount(db, account, deviceId, deviceLa
     .bind(account.id)
     .all();
   const list = currentForAccount.results || [];
-  const existing = list.find((d) => d.device_id === cleanId);
+  let existing = list.find((d) => d.device_id === cleanId);
+  if (!existing && cleanFp.length >= 10) {
+    existing = list.find((d) => d.device_fingerprint && d.device_fingerprint === cleanFp);
+  }
   if (existing) {
+    if (existing.device_id !== cleanId) {
+      await db.prepare("DELETE FROM account_devices WHERE device_id = ? AND id != ?").bind(cleanId, existing.id).run();
+    }
+    const nextFp = cleanFp || existing.device_fingerprint || "";
     await db
-      .prepare("UPDATE account_devices SET device_label = ?, client_type = ?, last_seen_at = ? WHERE id = ?")
-      .bind(label, ctype, now, existing.id)
+      .prepare("UPDATE account_devices SET device_id = ?, device_label = ?, client_type = ?, device_fingerprint = ?, last_seen_at = ? WHERE id = ?")
+      .bind(cleanId, label, ctype, nextFp || null, now, existing.id)
       .run();
-    return { ok: true, device: existing, devicesCount: list.length };
+    const updatedDev = await db.prepare("SELECT * FROM account_devices WHERE id = ?").bind(existing.id).first();
+    return { ok: true, device: updatedDev || existing, devicesCount: list.length };
   }
 
   const maxDev = resolveEffectiveMaxDevices(account);
@@ -558,9 +769,9 @@ export async function ensureDeviceSlotForAccount(db, account, deviceId, deviceLa
   const jti = randomId("jti");
   await db
     .prepare(
-      "INSERT INTO account_devices (id, account_id, device_id, device_label, client_type, session_jti, last_seen_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+      "INSERT INTO account_devices (id, account_id, device_id, device_label, client_type, device_fingerprint, session_jti, last_seen_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
     )
-    .bind(devRowId, account.id, cleanId, label, ctype, jti, now, now)
+    .bind(devRowId, account.id, cleanId, label, ctype, cleanFp || null, jti, now, now)
     .run();
   await db.prepare("UPDATE accounts SET last_seen_at = ?, updated_at = ? WHERE id = ?").bind(now, now, account.id).run();
   const dev = await db.prepare("SELECT * FROM account_devices WHERE id = ?").bind(devRowId).first();
