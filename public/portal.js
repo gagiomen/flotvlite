@@ -267,7 +267,7 @@ function renderDeviceRows(containerEl, devs, tokenForRemoval, onRemoved) {
   containerEl.innerHTML = '';
   const myDevId = getWebDeviceId();
   if (!devs.length) {
-    containerEl.innerHTML = '<div style="font-size:13px;color:var(--muted);">Niciun dispozitiv conectat încă.</div>';
+    containerEl.innerHTML = '<div style="font-size:13px;color:var(--muted);">Niciun dispozitiv TV/Mobil conectat încă. Browserul web nu ocupă slot.</div>';
     return;
   }
   devs.forEach((d) => {

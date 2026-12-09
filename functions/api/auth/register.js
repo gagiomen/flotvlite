@@ -19,6 +19,7 @@ import {
   isValidIdentifier,
   isValidPassword,
   isValidPin,
+  isWebBrowserDevice,
   jsonResponse,
   nextAccountCode,
   normalizeIdentifier,
@@ -146,9 +147,10 @@ export async function onRequestPost(context) {
           .run();
         await upsertHardwareLock(env.DB, guestAcc.id, deviceId, ctype, hwInfo);
         const updatedAcc = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(guestAcc.id).first();
+        const isWeb = isWebBrowserDevice(ctype, deviceId);
         const slot = await ensureDeviceSlotForAccount(env.DB, updatedAcc, deviceId, deviceLabel, ctype, fp);
-        const devJti = slot.ok ? slot.device.session_jti : (existingDev ? existingDev.session_jti : randomId("jti"));
-        const devIdForToken = slot.ok ? slot.device.device_id : deviceId;
+        const devJti = isWeb ? "web" : (slot.ok ? slot.device.session_jti : (existingDev ? existingDev.session_jti : randomId("jti")));
+        const devIdForToken = isWeb ? "" : (slot.ok ? slot.device.device_id : deviceId);
         const token = await signAccountSessionToken(secret, {
           accountId: updatedAcc.id,
           deviceId: devIdForToken,
@@ -241,13 +243,16 @@ export async function onRequestPost(context) {
         .run();
     }
 
+    const isWeb = isWebBrowserDevice(ctype, deviceId);
     await env.DB.prepare("DELETE FROM account_devices WHERE device_id = ?").bind(deviceId).run();
-    await env.DB
-      .prepare(
-        "INSERT INTO account_devices (id, account_id, device_id, device_label, client_type, device_fingerprint, session_jti, last_seen_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      )
-      .bind(devRowId, accId, deviceId, deviceLabel, ctype, fp || null, jti, now, now)
-      .run();
+    if (!isWeb) {
+      await env.DB
+        .prepare(
+          "INSERT INTO account_devices (id, account_id, device_id, device_label, client_type, device_fingerprint, session_jti, last_seen_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        )
+        .bind(devRowId, accId, deviceId, deviceLabel, ctype, fp || null, jti, now, now)
+        .run();
+    }
 
     await env.DB
       .prepare("INSERT OR IGNORE INTO cloud_sync (account_id, favorites_json, vod_progress_json, updated_at) VALUES (?, '[]', '[]', ?)")
@@ -259,8 +264,8 @@ export async function onRequestPost(context) {
     const acc = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(accId).first();
     const token = await signAccountSessionToken(secret, {
       accountId: acc.id,
-      deviceId,
-      sessionJti: jti,
+      deviceId: isWeb ? "" : deviceId,
+      sessionJti: isWeb ? "web" : jti,
       expiresAt: now + 30 * DAY_MS,
     });
     const accPub = buildPublicAccountObj(acc, origin, now);

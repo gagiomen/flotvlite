@@ -122,7 +122,7 @@ export async function onRequestPost(context) {
       if (claimRes.trialAlreadyClaimed) trialAlreadyClaimed = true;
     }
 
-    await upsertHardwareLock(env.DB, acc.id, slot.device.device_id, clientType || slot.device.client_type || "web", hwInfo);
+    await upsertHardwareLock(env.DB, acc.id, slot.device.device_id || deviceId, clientType || slot.device.client_type || "web", hwInfo);
 
     const token = await signAccountSessionToken(secret, {
       accountId: acc.id,

@@ -24,8 +24,13 @@ export async function onRequestGet(context) {
     .first();
   if (!acc) return jsonResponse({ error: "Cont negăsit" }, 404);
 
+  await env.DB
+    .prepare("DELETE FROM account_devices WHERE account_id = ? AND (client_type = 'web' OR device_id LIKE 'WEB-%')")
+    .bind(acc.id)
+    .run();
+
   const rows = await env.DB
-    .prepare("SELECT id, device_id, device_label, client_type, last_seen_at, created_at FROM account_devices WHERE account_id = ? ORDER BY last_seen_at DESC")
+    .prepare("SELECT id, device_id, device_label, client_type, last_seen_at, created_at FROM account_devices WHERE account_id = ? AND client_type != 'web' AND device_id NOT LIKE 'WEB-%' ORDER BY last_seen_at DESC")
     .bind(acc.id)
     .all();
 
@@ -63,7 +68,7 @@ export async function onRequestPost(context) {
       .run();
 
     const rows = await env.DB
-      .prepare("SELECT device_id, device_label, client_type, last_seen_at FROM account_devices WHERE account_id = ? ORDER BY last_seen_at DESC")
+      .prepare("SELECT device_id, device_label, client_type, last_seen_at FROM account_devices WHERE account_id = ? AND client_type != 'web' AND device_id NOT LIKE 'WEB-%' ORDER BY last_seen_at DESC")
       .bind(verified.accountId)
       .all();
 

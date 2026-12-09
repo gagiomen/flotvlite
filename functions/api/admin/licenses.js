@@ -138,7 +138,7 @@ export async function onRequestGet(context) {
           `SELECT d.*, t.device_model, t.platform, t.app_version, t.current_stream, t.last_ip, t.last_seen_at AS telemetry_seen_at
            FROM account_devices d
            LEFT JOIN device_telemetry t ON t.device_id = d.device_id AND t.account_id = d.account_id
-           WHERE d.account_id = ?
+           WHERE d.account_id = ? AND d.client_type != 'web' AND d.device_id NOT LIKE 'WEB-%'
            ORDER BY COALESCE(t.last_seen_at, d.last_seen_at) DESC`
         )
         .bind(accountId)
@@ -283,7 +283,7 @@ export async function onRequestGet(context) {
   const accountsRes = await env.DB
     .prepare(
       `SELECT a.*,
-              (SELECT COUNT(*) FROM account_devices d WHERE d.account_id = a.id) AS active_devices,
+              (SELECT COUNT(*) FROM account_devices d WHERE d.account_id = a.id AND d.client_type != 'web' AND d.device_id NOT LIKE 'WEB-%') AS active_devices,
               (SELECT COUNT(*) FROM payments p WHERE p.account_id = a.id AND p.pending_verification = 1 AND p.status = 'pending') AS pending_payments
        FROM accounts a
        ${whereSql}

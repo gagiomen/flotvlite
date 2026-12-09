@@ -32,7 +32,7 @@ export async function onRequestGet(context) {
          FROM device_telemetry t
          JOIN accounts a ON a.id = t.account_id
          LEFT JOIN account_devices d ON d.device_id = t.device_id AND d.account_id = t.account_id
-         WHERE t.last_seen_at >= ?
+         WHERE t.last_seen_at >= ? AND t.platform != 'Web' AND t.device_id NOT LIKE 'WEB-%'
          ORDER BY t.last_seen_at DESC
          LIMIT 200`
       )
@@ -45,7 +45,7 @@ export async function onRequestGet(context) {
          FROM account_devices d
          JOIN accounts a ON a.id = d.account_id
          LEFT JOIN device_telemetry t ON t.device_id = d.device_id
-         WHERE d.last_seen_at >= ? AND t.device_id IS NULL
+         WHERE d.last_seen_at >= ? AND d.client_type != 'web' AND d.device_id NOT LIKE 'WEB-%' AND t.device_id IS NULL
          ORDER BY d.last_seen_at DESC
          LIMIT 200`
       )

@@ -714,6 +714,12 @@ export async function createOrGetDeviceAccount(db, deviceId, deviceLabel = "Andr
   return { account: acc, device: dev, isNew: true };
 }
 
+export function isWebBrowserDevice(clientType, deviceId) {
+  const c = String(clientType || "").trim().toLowerCase();
+  const d = String(deviceId || "").trim();
+  return c === "web" || d.startsWith("WEB-");
+}
+
 export async function ensureDeviceSlotForAccount(db, account, deviceId, deviceLabel = "Dispozitiv", clientType = "web", deviceFingerprint = "") {
   await ensureAuthAndTrialSchema(db);
   const cleanId = String(deviceId || "").trim().slice(0, 128);
@@ -724,12 +730,30 @@ export async function ensureDeviceSlotForAccount(db, account, deviceId, deviceLa
   const now = Date.now();
   const label = String(deviceLabel || "Dispozitiv").trim().slice(0, 80);
   const ctype = ["web", "tv", "mobile"].includes(clientType) ? clientType : cleanId.startsWith("WEB-") ? "web" : cleanId.startsWith("MOB-") ? "mobile" : "tv";
+  const isWeb = isWebBrowserDevice(ctype, cleanId);
+
+  // Clean up any legacy browser rows so web logins never count toward device slots
+  await db
+    .prepare("DELETE FROM account_devices WHERE account_id = ? AND (client_type = 'web' OR device_id LIKE 'WEB-%')")
+    .bind(account.id)
+    .run();
 
   const currentForAccount = await db
-    .prepare("SELECT * FROM account_devices WHERE account_id = ? ORDER BY last_seen_at DESC")
+    .prepare("SELECT * FROM account_devices WHERE account_id = ? AND client_type != 'web' AND device_id NOT LIKE 'WEB-%' ORDER BY last_seen_at DESC")
     .bind(account.id)
     .all();
   const list = currentForAccount.results || [];
+
+  if (isWeb) {
+    await db.prepare("UPDATE accounts SET last_seen_at = ?, updated_at = ? WHERE id = ?").bind(now, now, account.id).run();
+    return {
+      ok: true,
+      isWeb: true,
+      device: { device_id: "", session_jti: "web", client_type: "web" },
+      devicesCount: list.length,
+    };
+  }
+
   let existing = list.find((d) => d.device_id === cleanId);
   if (!existing && cleanFp.length >= 10) {
     existing = list.find((d) => d.device_fingerprint && d.device_fingerprint === cleanFp);
@@ -1208,6 +1232,9 @@ export async function recordDeviceTelemetry(env, request, opts = {}) {
   try {
     await ensureTelemetryTable(env.DB);
     const meta = extractTelemetryMeta(request, opts.body || {}, opts);
+    if (meta.platform === "Web" || String(meta.deviceId || "").startsWith("WEB-") || String(opts.platform || "").toLowerCase() === "web") {
+      return;
+    }
     const now = Number(opts.now || Date.now());
     const devId = meta.deviceId || `ACC-${opts.accountId}`;
     let model = meta.deviceModel;

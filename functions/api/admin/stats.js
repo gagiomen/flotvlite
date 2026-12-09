@@ -70,9 +70,9 @@ export async function onRequestGet(context) {
         `SELECT COUNT(DISTINCT account_id) AS acc_cnt,
                 COUNT(DISTINCT device_id) AS dev_cnt
          FROM (
-           SELECT account_id, device_id FROM account_devices WHERE last_seen_at >= ?
+           SELECT account_id, device_id FROM account_devices WHERE last_seen_at >= ? AND client_type != 'web' AND device_id NOT LIKE 'WEB-%'
            UNION ALL
-           SELECT account_id, device_id FROM device_telemetry WHERE last_seen_at >= ?
+           SELECT account_id, device_id FROM device_telemetry WHERE last_seen_at >= ? AND platform != 'Web' AND device_id NOT LIKE 'WEB-%'
          )`
       )
       .bind(fiveMinAgo, fiveMinAgo)
