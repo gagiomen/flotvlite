@@ -1,18 +1,18 @@
 {
   "tv": {
-    "versionCode": 547,
-    "versionName": "5.4.7-TV",
+    "versionCode": 548,
+    "versionName": "5.4.8-TV",
     "apkUrl": "https://flotvlite.pages.dev/FloLite-TV-v5.0.apk",
-    "changelog": "Persistență completă setări subtitrare + poziție coborâtă, suport taste fizice Play/Pause/FF/REW + MediaSession în player VOD, buffer adaptiv Safe-RAM (2 GB+) și protecție cotă Cloudflare (sync la 45s / evenimente)."
+    "changelog": "Suport proxy extins pentru serverele secundare HD (Sport, Filme, Documentare, Generaliste) și reactivare Digi Sport 1 & 2, Pro Cinema, Duck TV, FilmMania și Prima Comedy."
   },
   "mobile": {
-    "versionCode": 554,
-    "versionName": "5.5.4-Mobile",
+    "versionCode": 555,
+    "versionName": "5.5.5-Mobile",
     "apkUrl": "https://raw.githubusercontent.com/gagiomen/flotvlite/main/releases/FloLite-Mobile-v5.0.apk",
-    "changelog": "Fix subtitrări OpenSubtitles în Română, persistență și aspect subtitrări + poziție coborâtă, afișare progres Continuă Vizionarea pentru Cartoonix/Cinepub/Cinemaraton (în huburi și Filme & Seriale), buffer adaptiv Safe-RAM și protecție cotă Cloudflare."
+    "changelog": "Suport proxy extins pentru serverele secundare HD (Sport, Filme, Documentare, Generaliste) și reactivare Digi Sport 1 & 2, Pro Cinema, Duck TV, FilmMania și Prima Comedy."
   },
   "web": {
-    "versionName": "5.5.4-Portal"
+    "versionName": "5.5.5-Portal"
   },
-  "updated_at": "2026-12-08"
+  "updated_at": "2026-12-09"
 }
