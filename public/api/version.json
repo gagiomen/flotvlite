@@ -1,18 +1,18 @@
 {
   "tv": {
-    "versionCode": 550,
-    "versionName": "5.5.0-TV",
+    "versionCode": 551,
+    "versionName": "5.5.1-TV",
     "apkUrl": "https://flotvlite.pages.dev/FloLite-TV-v5.0.apk",
-    "changelog": "Autentificare cu Email & Parolă sau #FLO, creare cont cu ID #FLO unic, conectare rapidă TV cu cod temporar 5 min și protecție dispozitiv anti-trial multiplu."
+    "changelog": ""
   },
   "mobile": {
-    "versionCode": 557,
-    "versionName": "5.5.7-Mobile",
+    "versionCode": 558,
+    "versionName": "5.5.8-Mobile",
     "apkUrl": "https://raw.githubusercontent.com/gagiomen/flotvlite/main/releases/FloLite-Mobile-v5.0.apk",
-    "changelog": "Autentificare cu Email & Parolă sau #FLO, creare cont cu ID #FLO unic, adăugare Email & Parolă în setări și protecție dispozitiv anti-trial multiplu."
+    "changelog": ""
   },
   "web": {
-    "versionName": "5.5.7-Portal"
+    "versionName": "5.5.8-Portal"
   },
-  "updated_at": "2026-12-09"
+  "updated_at": "2026-12-20"
 }

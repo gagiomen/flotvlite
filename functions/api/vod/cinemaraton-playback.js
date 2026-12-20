@@ -42,8 +42,11 @@ async function ensureCmAuth(env, forceRelogin = false) {
     if (!cachedAuth.sessionId) cachedAuth.sessionId = crypto.randomUUID();
   }
 
-  const email = (env && env.CINEMARATON_EMAIL) || "gagiomen@gmail.com";
-  const password = (env && env.CINEMARATON_PASSWORD) || "qYDvBWG5Ge47_._";
+  const email = String((env && env.CINEMARATON_EMAIL) || "").trim();
+  const password = String((env && env.CINEMARATON_PASSWORD) || "");
+  if (!email || !password) {
+    throw new Error("MISSING_CINEMARATON_CREDENTIALS");
+  }
 
   const authRes = await fetch(`${CM_API}/customer/auth`, {
     method: "POST",
@@ -91,6 +94,13 @@ export async function onRequestGet(context) {
   const uuid = (url.searchParams.get("uuid") || "").trim();
   if (!uuid || !/^[A-Za-z0-9_-]{4,40}$/.test(uuid)) {
     return jsonResponse({ error: "Parametru uuid invalid" }, 400);
+  }
+
+  if (!env || !env.CINEMARATON_EMAIL || !env.CINEMARATON_PASSWORD) {
+    return jsonResponse(
+      { error: "Serviciu Cinemaraton neconfigurat pe server (lipsesc secretele CINEMARATON_EMAIL / CINEMARATON_PASSWORD)" },
+      503
+    );
   }
 
   try {
