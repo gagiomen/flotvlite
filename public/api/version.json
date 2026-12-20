@@ -1,18 +1,18 @@
 {
   "tv": {
-    "versionCode": 551,
-    "versionName": "5.5.1-TV",
+    "versionCode": 552,
+    "versionName": "5.5.2-TV",
     "apkUrl": "https://flotvlite.pages.dev/FloLite-TV-v5.0.apk",
-    "changelog": ""
+    "changelog": "Îmbunătățiri de navigare și control din telecomandă în cataloagele de filme și seriale, selecție automată a calității maxime (până la 1080p cu fallback la 720p/SD), optimizări de stabilitate pentru canalele sportive și afișare mai curată a serverelor."
   },
   "mobile": {
-    "versionCode": 558,
-    "versionName": "5.5.8-Mobile",
+    "versionCode": 559,
+    "versionName": "5.5.9-Mobile",
     "apkUrl": "https://raw.githubusercontent.com/gagiomen/flotvlite/main/releases/FloLite-Mobile-v5.0.apk",
-    "changelog": ""
+    "changelog": "Optimizări de stabilitate și servere de rezervă îmbunătățite pentru canalele sportive."
   },
   "web": {
-    "versionName": "5.5.8-Portal"
+    "versionName": "5.5.9-Portal"
   },
   "updated_at": "2026-12-20"
 }
